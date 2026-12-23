@@ -1,0 +1,287 @@
+name,latitude,longitude,category
+140 Monthele Street,-24.7251,29.7423,House
+101 Monthele Street,-24.7239,29.7415,House
+120 Monthele Street,-24.72445,29.74188,House
+150 Monthele Street,-24.72545,29.74257,House
+180 Monthele Street,-24.7263,29.74318,House
+Ga-Marishane,-24.72478,29.74191,Village
+Marishane Garden,-24.71518,29.76355,Village
+Ga-Marishane Clinic,-24.7258,29.7435,Clinic
+Ga-Marishane Central Spaza,-24.7249,29.7421,Spaza
+Ga-Marishane South Spaza,-24.7272,29.7438,Spaza
+Marishane Primary School,-24.7266,29.74535,School
+Maphutha Secondary School,-24.7235,29.7405,School
+Jane Furse,-24.7561,29.8586,Town
+Jane Furse Crossing,-24.7548,29.8572,Mall
+Jane Furse Plaza,-24.7565,29.8582,Mall
+Jane Furse Taxi Rank,-24.7552,29.8578,Taxi Rank
+New Jane Furse Memorial Hospital,-24.7575,29.8628,Hospital
+Jane Furse Police Station,-24.7555,29.8595,Police
+St Mark's Comprehensive College,-24.754,29.8605,School
+Jane Furse Comprehensive School,-24.758,29.859,School
+Makhuduthamaga Municipality Offices,-24.755,29.858,Government
+Hosanna Spaza Shop,-24.761,29.852,Spaza
+Machipisane General Dealer,-24.7595,29.854,Shop
+Machipisane Supermarket,-24.7588,29.8551,Shop
+Jane Furse Builders Supply,-24.7568,29.8615,Hardware
+Nebo,-24.9189,29.7456,Village
+Nebo Clinic,-24.918,29.7462,Clinic
+Nebo Police Station,-24.9195,29.7445,Police
+Nebo Junction General Dealer,-24.9185,29.746,Spaza
+Phokwane,-24.8644,29.7667,Village
+Phokwane Clinic,-24.865,29.7655,Clinic
+JFBS Phokwane Hardware,-24.864,29.7672,Hardware
+Ga-Masemola,-24.5398,29.6267,Village
+Ga-Masemola Clinic,-24.5405,29.6258,Clinic
+Ga-Masemola Spaza,-24.5395,29.627,Spaza
+Ga-Moloi,-24.6954,29.721,Village
+Ga-Phaahla,-24.6812,29.7795,Village
+Ga-Tisane,-24.751,29.772,Village
+Vlaakplaas,-24.7412,29.7315,Village
+Soetveld,-24.7089,29.7541,Village
+Mathapisa,-24.7365,29.7682,Village
+Glen Cowie,-24.8322,29.8631,Village
+St Rita's Hospital,-24.8335,29.864,Hospital
+Schoonoord,-24.7311,30.0156,Village
+Schoonoord Clinic,-24.732,30.0165,Clinic
+Schoonoord Trading Spaza,-24.7315,30.015,Spaza
+Ga-Seopela,-24.795,29.782,Village
+Ga-Mohlala,-24.773,29.811,Village
+Ga-Mashabela,-24.642,29.765,Village
+Mamone,-24.725,29.882,Village
+Manganeng,-24.695,29.935,Village
+Madibong,-24.765,29.875,Village
+Ga-Maila,-24.668,29.825,Village
+Ga-Maloma,-24.782,29.912,Village
+Ga-Moretsele,-24.812,29.845,Village
+Diphagane,-24.845,29.895,Village
+Kgolane,-24.885,29.815,Village
+Kolokotela,-24.892,29.725,Village
+Patantswane,-24.935,29.795,Village
+Ngwaritsi,-24.815,29.735,Village
+Brooklyn,-24.758,29.835,Village
+Kome,-24.625,29.695,Village
+Ga-Nchabeleng,-24.425,29.795,Village
+Rantobeng Secondary School,-24.8455,29.8945,School
+Nkgonyeletse Secondary School,-24.831,29.878,School
+Molebeledi Secondary School,-24.82,29.855,School
+Burgersfort,-24.6776,30.3304,Town
+Tubatse Crossing Mall,-24.6778,30.3264,Mall
+Burgersfort Mall,-24.6795,30.3318,Mall
+Morone Shopping Centre,-24.6752,30.3289,Mall
+Twin City Burgersfort,-24.681,30.334,Mall
+Tubatse Crossing Taxi Rank,-24.6772,30.326,Taxi Rank
+Burgersfort Clinic,-24.6785,30.3325,Clinic
+Burgersfort Police Station,-24.678,30.3315,Police
+Two Rivers Medical Centre,-24.679,30.331,Clinic
+Calvin College Burgersfort,-24.675,30.333,School
+Steelpoort,-24.73,30.1997,Town
+Steelpoort Shopping Centre,-24.731,30.2005,Mall
+Praktiseer,-24.6167,30.3167,Township
+Praktiseer Clinic,-24.6185,30.318,Clinic
+Praktiseer Retail Spaza,-24.617,30.3175,Spaza
+Sekhukhune TVET CN Phatudi Campus,-24.6155,30.315,College
+Driekop,-24.5833,30.15,Village
+Dilokong Hospital,-24.5815,30.1485,Hospital
+Driekop Spaza Market,-24.584,30.151,Spaza
+Apel,-24.4144,29.785,Village
+Bapedi Shopping Complex,-24.415,29.786,Mall
+Apel Shopping Complex,-24.414,29.7845,Mall
+Sekhukhune TVET Apel Campus,-24.416,29.788,College
+Mecklenburg,-24.4167,30.1333,Village
+Mecklenburg Hospital,-24.4175,30.1325,Hospital
+Penge,-24.3833,30.3167,Village
+Ga-Riba,-24.65,30.2667,Village
+Strydkraal,-24.4333,29.8,Village
+Atok Bogalatladi,-24.3333,29.8667,Village
+Ga-Masha,-24.685,30.115,Village
+Ga-Mampuru,-24.785,30.165,Village
+Ga-Motodi,-24.635,30.295,Village
+Ga-Malekana,-24.755,30.225,Village
+Ga-Phasha,-24.515,30.085,Village
+Ga-Selala,-24.565,30.185,Village
+Leboeng,-24.545,30.425,Village
+Maepa,-24.485,30.245,Village
+HC Boshoff Clinic,-24.612,30.185,Clinic
+Ngwaabe Medical Clinic,-24.686,30.116,Clinic
+Groblersdal,-25.1667,29.3833,Town
+Groblersdal Mall,-25.1662,29.3845,Mall
+Groblersdal Mall Taxi Rank,-25.166,29.385,Taxi Rank
+Groblersdal Hospital,-25.168,29.381,Hospital
+Ben Viljoen High School,-25.163,29.382,School
+Sekhukhune District Municipality,-25.1675,29.384,Government
+Dennilton,-25.2833,29.1833,Town
+Philadelphia Hospital,-25.285,29.1815,Hospital
+Motetema,-25.1167,29.45,Township
+Sekhukhune TVET CS Barlow Campus,-25.118,29.452,College
+Tafelkop,-25.0667,29.5167,Village
+Tafelkop Clinic,-25.0675,29.5155,Clinic
+Tafelkop Central Spaza,-25.0665,29.517,Spaza
+Monsterlus,-25.0833,29.6667,Village
+Moratiwa Crossing,-25.0831,29.6662,Mall
+Monsterlus Clinic,-25.084,29.6675,Clinic
+Moutse Mall,-25.2815,29.1842,Mall
+Roossenekal,-25.2,29.9167,Town
+Marble Hall,-24.9667,29.3,Town
+Marble Hall Shopping Centre,-24.9675,29.301,Mall
+Marble Hall Clinic,-24.968,29.299,Clinic
+Marble Hall High School,-24.965,29.302,School
+Matlerekeng Hospital,-24.918,29.232,Hospital
+Leeufontein,-24.9833,29.2167,Village
+Elandskraal,-24.85,29.2167,Village
+Moganyaka,-24.95,29.2,Village
+Matlerekeng,-24.9167,29.2333,Village
+Rathoke,-25.0333,29.15,Village
+Tshikanosi,-24.8167,29.2333,Village
+Mohlalaotoane,-24.8833,29.3667,Village
+Ga-Matlala Ramoshebo,-24.9333,29.3333,Village
+Mamphokgo,-24.9667,29.1833,Village
+Flag Boshielo Dam,-24.7833,29.4167,Landmark
+Lebowakgomo,-24.2,29.5,Town
+Polokwane,-23.8962,29.4486,City
+Polokwane Mall,-23.905,29.45,Mall
+Polokwane Airport,-23.845,29.4548,Airport
+Seshego,-23.85,29.38,Township
+Seshego Hospital,-23.852,29.382,Hospital
+Mankweng,-23.88,29.72,Town
+Mankweng Hospital,-23.882,29.724,Hospital
+University of Limpopo,-23.886,29.734,University
+Mokopane,-24.1944,29.0097,Town
+Mokopane Mall,-24.196,29.012,Mall
+Mokopane Hospital,-24.192,29.008,Hospital
+Tzaneen,-23.8332,30.1635,Town
+Tzaneen Mall,-23.835,30.165,Mall
+Tzaneen Hospital,-23.832,30.162,Hospital
+Hoedspruit,-24.35,30.95,Town
+Hoedspruit Mall,-24.352,30.952,Mall
+Lydenburg,-25.0967,30.4461,Town
+Lydenburg Mall,-25.098,30.448,Mall
+Lydenburg Hospital,-25.095,30.444,Hospital
+Siyabuswa,-25.1167,29.05,Town
+Kwaggafontein,-25.2833,28.9333,Village
+Stoffberg,-25.4167,29.8333,Village
+Middelburg,-25.775,29.4647,City
+Middelburg Mall,-25.777,29.466,Mall
+Mall at Moutsiya,-25.1325,29.068,Mall
+Kwagga Mall,-25.284,28.935,Mall
+Witbank,-25.8728,29.2407,City
+Witbank Mall,-25.874,29.242,Mall
+Witbank Hospital,-25.87,29.238,Hospital
+Pretoria,-25.7479,28.2293,City
+Pretoria Central,-25.747,28.188,City
+Menlyn Park Mall,-25.786,28.277,Mall
+Centurion,-25.86,28.185,Town
+Centurion Mall,-25.858,28.186,Mall
+Sandton,-26.107,28.056,City
+Sandton City Mall,-26.105,28.053,Mall
+Johannesburg,-26.2041,28.0473,City
+Johannesburg CBD,-26.204,28.047,City
+OR Tambo Airport,-26.1367,28.2411,Airport
+Rosebank Mall,-26.146,28.043,Mall
+Soweto,-26.2678,27.8585,Township
+Soweto Mall,-26.262,27.866,Mall
+Baragwanath Hospital,-26.261,27.938,Hospital
+Alexandra,-26.103,28.093,Township
+Tembisa,-26.0,28.22,Township
+Kempton Park,-26.1,28.233,Town
+Kempton Park Mall,-26.102,28.235,Mall
+Midrand,-25.996,28.126,Town
+Midrand Mall,-25.998,28.128,Mall
+Fourways,-26.02,28.008,Town
+Fourways Mall,-26.018,28.01,Mall
+Randburg,-26.093,28.005,Town
+Cresta Mall,-26.076,28.024,Mall
+Roodepoort,-26.162,28.005,Town
+Westgate Mall,-26.178,28.012,Mall
+Benoni,-26.188,28.32,Town
+Benoni Mall,-26.19,28.322,Mall
+Boksburg,-26.21,28.257,Town
+East Rand Mall,-26.178,28.253,Mall
+Germiston,-26.22,28.17,Town
+Germiston Mall,-26.222,28.172,Mall
+Alberton,-26.267,28.12,Town
+Alberton Crossing,-26.265,28.122,Mall
+Vereeniging,-26.673,27.926,Town
+Vereeniging Mall,-26.671,27.928,Mall
+Vanderbijlpark,-26.71,27.834,Town
+Vanderbijlpark Mall,-26.712,27.836,Mall
+Potchefstroom,-26.71,27.09,Town
+Potchefstroom Mall,-26.712,27.092,Mall
+Klerksdorp,-26.852,26.666,Town
+Klerksdorp Mall,-26.854,26.668,Mall
+Rustenburg,-25.6667,27.2417,City
+Rustenburg Mall,-25.668,27.243,Mall
+Rustenburg Hospital,-25.664,27.24,Hospital
+Brits,-25.633,27.783,Town
+Brits Mall,-25.635,27.785,Mall
+Mahikeng,-25.85,25.633,Town
+Mahikeng Mall,-25.852,25.635,Mall
+Vryburg,-26.957,24.73,Town
+Upington,-28.45,21.25,Town
+Kimberley,-28.728,24.763,City
+Kimberley Mall,-28.73,24.765,Mall
+Bloemfontein,-29.121,26.214,City
+Bloemfontein Mall,-29.123,26.216,Mall
+Bloemfontein Airport,-29.09,26.302,Airport
+Welkom,-27.978,26.733,Town
+Welkom Mall,-27.98,26.735,Mall
+Durban,-29.8587,31.0218,City
+Durban Beachfront,-29.85,31.03,Landmark
+Gateway Mall Durban,-29.726,31.066,Mall
+King Shaka Airport,-29.614,31.119,Airport
+Pietermaritzburg,-29.6,30.379,Town
+Pietermaritzburg Mall,-29.602,30.381,Mall
+Newcastle,-27.757,29.931,Town
+Newcastle Mall,-27.759,29.933,Mall
+Richards Bay,-28.78,32.04,Town
+Richards Bay Mall,-28.782,32.042,Mall
+Empangeni,-28.9,31.9,Town
+Cape Town,-33.9249,18.4241,City
+Cape Town Airport,-33.971,18.602,Airport
+V and A Waterfront,-33.906,18.422,Mall
+Claremont Mall,-33.98,18.63,Mall
+Stellenbosch,-33.932,29.0,Town
+Stellenbosch Mall,-33.934,29.002,Mall
+Paarl,-33.734,18.958,Town
+Paarl Mall,-33.736,18.96,Mall
+George,-33.963,22.46,Town
+George Mall,-33.965,22.462,Mall
+Gqeberha,-33.96,25.6,City
+Gqeberha Mall,-33.962,25.602,Mall
+East London,-32.997,27.978,City
+East London Mall,-32.999,27.98,Mall
+Mthatha,-31.588,28.784,Town
+Mthatha Mall,-31.59,28.786,Mall
+Nelspruit,-25.465,29.985,City
+Nelspruit Mall,-25.467,29.987,Mall
+Nelspruit Airport,-25.5,29.99,Airport
+White River,-25.331,31.011,Town
+White River Mall,-25.333,31.013,Mall
+Hazyview,-25.033,31.13,Town
+Hazyview Mall,-25.035,31.132,Mall
+Bushbuckridge,-24.833,31.18,Town
+Bushbuckridge Mall,-24.835,31.182,Mall
+Acornhoek,-24.6,31.09,Town
+Acornhoek Mall,-24.602,31.092,Mall
+Thulamahashe,-24.72,31.2,Town
+Giyani,-23.31,30.68,Town
+Giyani Mall,-23.312,30.682,Mall
+Giyani Hospital,-23.308,30.678,Hospital
+Thohoyandou,-22.95,30.45,Town
+Thohoyandou Mall,-22.952,30.452,Mall
+Thohoyandou Hospital,-22.948,30.448,Hospital
+Musina,-22.35,30.04,Town
+Musina Mall,-22.352,30.042,Mall
+Louis Trichardt,-23.05,29.9,Town
+Louis Trichardt Mall,-23.052,29.902,Mall
+Bela Bela,-24.88,28.29,Town
+Bela Bela Mall,-24.882,28.292,Mall
+Modimolle,-24.7,28.4,Town
+Modimolle Mall,-24.702,28.402,Mall
+Burgersfort Taxi Rank,-24.677,30.33,Taxi Rank
+Jane Furse Crossing Food Court,-24.7549,29.8575,Food
+Ga-Marishane Tavern,-24.726,29.744,Tavern
+Ga-Marishane Car Wash,-24.7255,29.743,Car Wash
+Ga-Marishane Church,-24.7268,29.7445,Church
+Marishane Creche,-24.727,29.745,School
+Sekhukhune Hospital,-24.83,29.86,Hospital
