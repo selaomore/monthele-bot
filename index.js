@@ -8,7 +8,7 @@ const PAIR_NUMBER = '27654521450'; // Number to link - no +
 const BASE_FARE = 20;
 const PER_KM = 9;
 const COMMISSION = 0.20; // 20%
-const AUTH = 'auth_final';
+const AUTH = 'auth_v3';
 
 // Load GPS
 let PLACES = [];
