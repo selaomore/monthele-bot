@@ -1,124 +1,773 @@
-// MONTHELE RIDES v6.0 FINAL FIXED
+// MONTHELE RIDES v10 - WhatsApp e-hailing for Sekhukhune (CommonJS, Baileys + Express)
+'use strict';
 const express=require('express');const QRCode=require('qrcode');
 const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}=require('@whiskeysockets/baileys');
 const pino=require('pino');const fs=require('fs');const path=require('path');
-const app=express();app.use(express.json());const PORT=process.env.PORT||3000;
-let lastQR='',lastCode='',isConnected=false,sock=null,isStarting=false;
+
 const PAIR_NUMBER='27650279030',OWNER='27799688463',BOOKING_NUMBER='0650279030';
-const EMAIL='selaomore@gmail.com',PAYSHAP='0799688463',EMERGENCY='112',SLOGAN='Stay The Course';
+const EMAIL='selaomore@gmail.com',PAYSHAP='0799688463',SLOGAN='Stay The Course';
 const PAYOUT_DAY='Friday 18:00',COMMISSION=0.20,AUTH='auth_both',DB_PATH=path.join(__dirname,'db.json');
 const PROMOS={'MONTHELE10':0.10,'FIRST':15,'SAVER20':0.20};
-app.get('/',(r,s)=>s.send('✅ Monthele Rides LIVE - 0650279030'));
-app.get('/health',(r,s)=>s.json({status:'ok',connected:isConnected}));
-app.get('/qr',async(r,s)=>{if(isConnected)return s.send('<h1>✅ ALREADY LINKED - Bot is LIVE!</h1><p>Send Hi to 0650279030</p>');if(!lastQR&&!lastCode)return s.send('<h2>Generating QR + Code...</h2><script>setTimeout(()=>location.reload(),4000)</script>');let h='';if(lastQR){try{h=`<h2>OPTION 1: SCAN QR</h2><img src="${await QRCode.toDataURL(lastQR)}" style="width:300px;height:300px"/>`;}catch{}}s.send(`${h}<hr><h2>OPTION 2: PAIRING CODE</h2><h1 style="font-size:55px;letter-spacing:6px">${lastCode||'...'}</h1><p>0650279030</p><script>setTimeout(()=>location.reload(),20000)</script>`);});
-app.listen(PORT,()=>console.log('🚕 Monthele on '+PORT));
-function getSurge(){const h=new Date().getHours(),d=new Date().getDay();if((h>=6&&h<9)||(h>=16&&h<19))return 1.2;if(d===5&&h>=20)return 1.3;if(h>=22||h<5)return 1.15;return 1;}
-function calcFare(km,type,opts={}){let b=Math.max(20,20+km*9);if(type==='GROUP')b*=1.3;if(type==='VIP')b*=1.8;if(type==='ZOOM')b*=0.6;if(type==='PARCEL')b*=0.8;if(opts.shared)b*=0.6;const s=getSurge();b*=s;return{fare:Math.round(b),surge:s};}
-let PLACES=[];try{const p=path.join(__dirname,'places.csv');if(fs.existsSync(p))for(const l of fs.readFileSync(p,'utf8').split('\n').slice(1)){const a=l.split(',');if(a.length>=3&&!isNaN(parseFloat(a[1])))PLACES.push({name:a[0].trim(),lat:parseFloat(a[1]),lon:parseFloat(a[2])});}}catch(e){}
-function findPlace(t){if(!t)return null;const s=t.toLowerCase().trim();return PLACES.find(x=>x.name.toLowerCase()===s)||PLACES.find(x=>x.name.toLowerCase().includes(s)||s.includes(x.name.toLowerCase()))||null;}
-function haversine(a,b){const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lon-a.lon)*Math.PI/180,x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
-let DB={users:{},drivers:{},trips:{},ledger:{ownerTotal:0},nextTripId:1000};
-try{if(fs.existsSync(DB_PATH))DB={...DB,...JSON.parse(fs.readFileSync(DB_PATH,'utf8'))};}catch(e){}
-function save(){try{fs.writeFileSync(DB_PATH,JSON.stringify(DB,null,2));}catch(e){}}
-function getUser(p){if(!DB.users[p])DB.users[p]={trips:0,points:0,ratingPending:false,lastMsg:0,lastTrip:'',lastFrom:'',lastTo:''};return DB.users[p];}
-function getDriver(p){if(!DB.drivers[p])DB.drivers[p]={name:'',plate:'',car:'',area:'',status:'OFFLINE',wallet:0,trips:0,approved:false,suspended:false,jid:''};return DB.drivers[p];}
-let clients={};
-async function startBot(){if(isStarting)return;isStarting=true;try{
-const {state,saveCreds}=await useMultiFileAuthState(AUTH);const {version}=await fetchLatestBaileysVersion();
-sock=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,auth:state,browser:['Monthele Rides','Chrome','1.0'],syncFullHistory:false});
-sock.ev.on('creds.update',saveCreds);
-const timer=setInterval(async()=>{if(isConnected){clearInterval(timer);return;}try{if(sock&&!state.creds.registered)lastCode=await sock.requestPairingCode(PAIR_NUMBER);}catch(e){}},25000);
-sock.ev.on('connection.update',async u=>{const{connection,lastDisconnect,qr}=u;console.log('Connection:',connection);
-if(qr){lastQR=qr;try{if(!state.creds.registered)lastCode=await sock.requestPairingCode(PAIR_NUMBER);}catch(e){}}
-if(connection==='open'){isConnected=true;lastQR='';lastCode='';clearInterval(timer);console.log('=== ✅ CONNECTED ===');isStarting=false;}
-if(connection==='close'){isConnected=false;const c=lastDisconnect?.error?.output?.statusCode;console.log('Closed:',c);isStarting=false;clearInterval(timer);if(c===DisconnectReason.loggedOut)try{fs.rmSync(AUTH,{recursive:true,force:true});}catch{}setTimeout(startBot,5000);}});
-sock.ev.on('messages.upsert',async({messages,type})=>{if(type!=='notify')return;
-for(const m of messages){try{
-if(!m.message||m.key.fromMe)continue;const from=m.key.remoteJid;if(!from||from.endsWith('@g.us')||from==='status@broadcast')continue;
-if(!from.endsWith('@s.whatsapp.net')&&!from.endsWith('@lid'))continue;
-const phone=(m.key.remoteJidAlt||from).split('@')[0];
-const msg=m.message.ephemeralMessage?.message||m.message;
-const loc=msg.locationMessage,liveLoc=msg.liveLocationMessage;
-let text=(msg.conversation||msg.extendedTextMessage?.text||'').trim();
-console.log('MSG:',from,phone,text);
-const lower=text.toLowerCase(),upper=text.toUpperCase();
-const user=getUser(phone),driver=getDriver(phone);driver.jid=from;
-const now=Date.now();if(now-(user.lastMsg||0)<800)continue;user.lastMsg=now;save();
-const send=t=>sock.sendMessage(from,{text:t});
-const myTrip=()=>DB.trips[user.lastTrip];
-if(upper==='SOS'){await send(`🚨 SOS\nCall ${EMERGENCY}\nSupport ${BOOKING_NUMBER}`);await sock.sendMessage(OWNER+'@s.whatsapp.net',{text:`🚨 SOS from ${phone}`});continue;}
-if(lower==='support'||lower==='contact'){await send(`📞 SUPPORT\n${BOOKING_NUMBER}\nOwner ${PAYSHAP}\n${EMAIL}`);continue;}
-if(upper==='POINTS'){await send(`⭐ Points ${user.points||0}\nTrips ${user.trips}\nEvery 50th trip FREE`);continue;}
-if(upper==='REF'){await send(`🎁 Your referral code: REF${phone.slice(-4)}\nFriend types PROMO REF${phone.slice(-4)} for R20 off`);continue;}
-if(upper==='SHARE'){const t=myTrip();if(!t){await send('No trip to share. Type Hi');continue;}const d=t.driver?DB.drivers[t.driver]:null;await send(`🔒 SHARE THIS TRIP\nMonthele Rides #${t.id}\n${t.from} → ${t.to}\nR${t.price} Code ${t.code}\nDriver ${d?d.name+' '+d.car+' '+d.plate:'finding driver'}\nStatus ${t.status}`);continue;}
-if(upper.startsWith('REPORT ')){await sock.sendMessage(OWNER+'@s.whatsapp.net',{text:`⚠️ REPORT from ${phone}: ${text.slice(7)}`});await send('✅ Report sent to owner. Thank you.');continue;}
-if(upper.startsWith('LOST ')){const t=myTrip();await sock.sendMessage(OWNER+'@s.whatsapp.net',{text:`🧳 LOST from ${phone}: ${text.slice(5)} Trip ${t?t.id:''}`});if(t&&t.driver&&DB.drivers[t.driver]?.jid)await sock.sendMessage(DB.drivers[t.driver].jid,{text:`🧳 LOST item: ${text.slice(5)}`});await send('✅ Lost item reported to driver + owner.');continue;}
-if(upper==='ACCEPT COUNTER'){const t=Object.values(DB.trips).find(x=>x.rider===phone&&x.status==='WAITING'&&x.counter);if(!t){await send('No counter offer waiting.');continue;}t.price=t.counter;t.driver=t.counterDriver;t.status='ACCEPTED';save();const d=DB.drivers[t.driver];await send(`✅ Counter accepted R${t.price}\nDriver ${d.name} ${d.car} ${d.plate}\nCheck plate before getting in\nCode ${t.code}`);await sock.sendMessage(d.jid,{text:`✅ Customer accepted counter #${t.id} R${t.price}\nGo ${t.from}\nSTART ${t.code}`});continue;}
-if(upper.startsWith('COUNTER ')){if(!driver.approved){await send('❌ Not approved driver.');continue;}const parts=upper.split(' '),trip=DB.trips[parts[1]],amt=parseInt(parts[2]);if(!trip||trip.status!=='WAITING'||!amt){await send('Use COUNTER tripId amount');continue;}trip.counter=amt;trip.counterDriver=phone;save();await send(`✅ Counter R${amt} sent`);await sock.sendMessage(trip.riderJid,{text:`💬 Driver counter offer\n${driver.name} ${driver.car} ${driver.plate} Trips ${driver.trips}\nPrice R${amt} (was R${trip.price})\nReply ACCEPT COUNTER or wait`});continue;}
-if(upper.startsWith('PROMO ')){const c=upper.slice(6).trim();clients[phone]=clients[phone]||{};if(PROMOS[c]!==undefined){clients[phone].promo=c;await send(`✅ Promo ${c} applied! Type Hi`);}else if(c.startsWith('REF')){clients[phone].promoAmt=20;await send('✅ Referral R20 off applied! Type Hi');}else await send('❌ Invalid promo. Try FIRST');continue;}
-if(upper==='SPLIT'||upper==='SHARED'){clients[phone]={step:'pickup',shared:true,type:'SOLO'};await send('👥 SPLIT share & pay less!\nWhere are you?');continue;}
-if(upper==='ZOOM'||upper==='BIKE'){clients[phone]={step:'pickup',type:'ZOOM'};await send('🏍️ ZOOM fastest & cheapest\nWhere are you?');continue;}
-if(upper==='VIP'||upper==='PREMIUM'){clients[phone]={step:'pickup',type:'VIP'};await send('⭐ VIP best car\nWhere are you?');continue;}
-if(upper==='PRICE'){clients[phone]={step:'pickup',estimate:true};await send('💰 Price estimate\nWhere are you?');continue;}
-if(upper==='REPEAT'){if(!user.lastFrom){await send('No last trip. Type Hi');continue;}clients[phone]={step:'passengers',pickup:user.lastFrom,dropoff:user.lastTo,pickupGPS:findPlace(user.lastFrom),dropoffGPS:findPlace(user.lastTo)};await send(`🔁 ${user.lastFrom} → ${user.lastTo}\n1 Solo\n2 Group\n3 Parcel`);continue;}
-if(upper.startsWith('TIP ')){const amt=parseInt(upper.slice(4)),last=myTrip();if(last&&last.driver&&!isNaN(amt)){DB.drivers[last.driver].wallet+=amt;save();await send(`✅ Tip R${amt} sent!`);}continue;}
-if(phone===OWNER){
-if(lower==='report'||lower==='dash'){const on=Object.values(DB.drivers).filter(d=>d.status==='ONLINE').length;await send(`📊 DASHBOARD\nDrivers ${Object.keys(DB.drivers).length} Online ${on}\nTrips ${Object.keys(DB.trips).length}\nYour 20% R${DB.ledger.ownerTotal}`);continue;}
-if(lower==='drivers'){let s='👑 DRIVERS\n\n';for(const[p,d]of Object.entries(DB.drivers))s+=`${d.approved?'✅':'⏳'} ${d.name} ${p} ${d.status} R${d.wallet}\n`;await send(s);continue;}
-if(lower==='trips'){let s='🚕 TRIPS\n\n';for(const t of Object.values(DB.trips).slice(-10))s+=`#${t.id} ${t.from}→${t.to} R${t.price} ${t.status}\n`;await send(s);continue;}
-if(upper.startsWith('APPROVE ')||upper.startsWith('SUSPEND ')||upper.startsWith('UNSUSPEND ')){const parts=upper.split(' '),t=parts[1].replace(/\D/g,''),c=t.startsWith('27')?t:'27'+t.replace(/^0/,'');if(!DB.drivers[c]){await send('❌ Not found '+c);continue;}if(parts[0]==='APPROVE')DB.drivers[c].approved=true;if(parts[0]==='SUSPEND'){DB.drivers[c].suspended=true;DB.drivers[c].status='OFFLINE';}if(parts[0]==='UNSUSPEND')DB.drivers[c].suspended=false;save();await send(`✅ ${parts[0]} ${DB.drivers[c].name}`);await sock.sendMessage(DB.drivers[c].jid||(c+'@s.whatsapp.net'),{text:parts[0]==='APPROVE'?'🎉 APPROVED! Type ONLINE':parts[0]});continue;}
-if(lower==='payout'){let s=`💰 PAYOUTS ${PAYOUT_DAY}\n`;for(const[p,d]of Object.entries(DB.drivers))if(d.wallet>0)s+=`${d.name} ${p} R${d.wallet}\n`;await send(s);continue;}
+const PORT=process.env.PORT||3000;
+const OFFER_MS=60000,NOSHOW_WAIT=5*60000,STOP_FEE=10;
+
+const log=(...a)=>{try{console.log(new Date().toISOString(),...a);}catch(e){}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const round2=n=>Math.round((Number(n)||0)*100)/100;
+const R=n=>{const v=round2(n);return 'R'+(Number.isInteger(v)?v:v.toFixed(2));};
+const WAL=n=>(n<0?'-':'')+R(Math.abs(n));
+const pad=n=>String(n).padStart(2,'0');
+process.on('uncaughtException',e=>log('uncaught',e&&e.stack||e));
+process.on('unhandledRejection',e=>log('unhandled',e&&e.stack||e));
+
+// ---------- TIME (South Africa, UTC+2, no DST) ----------
+function sast(ts){const d=new Date((ts||Date.now())+7200000);return{y:d.getUTCFullYear(),mo:d.getUTCMonth(),d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),dow:d.getUTCDay()};}
+function dayKey(ts){const s=sast(ts);return s.y+'-'+pad(s.mo+1)+'-'+pad(s.d);}
+function weekKey(ts){const s=sast(ts);const back=(s.dow+6)%7;const m=new Date(Date.UTC(s.y,s.mo,s.d-back));return m.getUTCFullYear()+'-'+pad(m.getUTCMonth()+1)+'-'+pad(m.getUTCDate());}
+function prevWeekKey(ts){return weekKey((ts||Date.now())-7*86400000);}
+function fromSast(y,mo,d,h,mi){return Date.UTC(y,mo,d,h-2,mi);}
+
+// ---------- DATABASE (db.json) ----------
+let DB={users:{},drivers:{},trips:{},ledger:{ownerTotal:0},nextTripId:1000,ownerId:'',ownerJid:'',learned:[],weeks:{},sched:{},refs:{}};
+function loadDB(){
+  const rd=f=>{try{if(fs.existsSync(f)){const j=JSON.parse(fs.readFileSync(f,'utf8'));if(j&&typeof j==='object')return j;}}catch(e){log('DB read fail',f,e.message);}return null;};
+  const j=rd(DB_PATH)||rd(DB_PATH+'.bak');if(j)DB={...DB,...j};
+  for(const k of ['users','drivers','trips','weeks','sched','refs'])if(!DB[k]||typeof DB[k]!=='object')DB[k]={};
+  if(!DB.ledger||typeof DB.ledger!=='object')DB.ledger={};
+  DB.ledger.ownerTotal=Number(DB.ledger.ownerTotal)||0;DB.ledger.received=Number(DB.ledger.received)||0;
+  if(!Array.isArray(DB.ledger.entries))DB.ledger.entries=[];
+  if(!Array.isArray(DB.learned))DB.learned=[];
+  if(!DB.nextTripId||isNaN(DB.nextTripId))DB.nextTripId=1000;
+  if(!DB.sched.rem)DB.sched.rem={};
 }
-if(lower==='driver'){clients[phone]={step:'driver_name'};await send('🚗 Welcome Driver!\nFull name?');continue;}
-if(clients[phone]?.step==='driver_name'){driver.name=text;clients[phone].step='driver_car';save();await send(`✅ ${text}\nWhat CAR?`);continue;}
-if(clients[phone]?.step==='driver_car'){driver.car=text;clients[phone].step='driver_plate';save();await send(`✅ ${text}\nPLATE?`);continue;}
-if(clients[phone]?.step==='driver_plate'){driver.plate=upper;clients[phone].step='driver_area';save();await send(`✅ ${upper}\nAREA? 1 Ga-Marishane 2 Jane Furse 3 Sekhukhune 4 Surroundings`);continue;}
-if(clients[phone]?.step==='driver_area'){const a={'1':'Ga-Marishane','2':'Jane Furse','3':'Sekhukhune','4':'Surroundings'};driver.area=a[text]||text;driver.approved=false;delete clients[phone];save();await send('✅ Registration Done! Wait for approval.');await sock.sendMessage(OWNER+'@s.whatsapp.net',{text:`🆕 DRIVER ${driver.name} ${phone}\nAPPROVE ${phone}`});continue;}
-if(lower==='online'){if(driver.suspended){await send('❌ Suspended.');continue;}if(!driver.approved){await send('❌ Not approved yet.');continue;}driver.status='ONLINE';save();await send(`🟢 ONLINE (${driver.area})`);continue;}
-if(lower==='offline'){driver.status='OFFLINE';save();await send('OFFLINE.');continue;}
-if(lower==='earnings'||lower==='wallet'){await send(`💰 Trips ${driver.trips}\nWallet R${driver.wallet}\nPayout ${PAYOUT_DAY}`);continue;}
-if(upper.startsWith('ACCEPT ')){const trip=DB.trips[upper.split(' ')[1]];if(!trip||trip.status!=='WAITING'){await send('Trip not waiting.');continue;}trip.status='ACCEPTED';trip.driver=phone;save();await send(`✅ ACCEPTED #${trip.id}\nGo ${trip.from}\nSTART ${trip.code}`);await sock.sendMessage(trip.riderJid,{text:`🚕 Driver Found!\n${driver.name} ${driver.car} ${driver.plate}\nTrips done ${driver.trips}\nCheck plate before getting in\nCode ${trip.code}`});continue;}
-if(upper.startsWith('START ')){const trip=Object.values(DB.trips).find(t=>t.code===upper.slice(6).trim()&&t.driver===phone&&t.status==='ACCEPTED');if(!trip){await send('❌ Wrong code.');continue;}trip.status='ON_TRIP';save();await send('🚕 STARTED. DONE on arrival');continue;}
-if(upper==='DONE'){const trip=Object.values(DB.trips).find(t=>t.driver===phone&&t.status==='ON_TRIP');if(!trip){await send('No active trip.');continue;}trip.status='COMPLETED';const o=Math.round(trip.price*COMMISSION);driver.wallet+=trip.price-o;driver.trips++;DB.ledger.ownerTotal+=o;save();await send(`✅ DONE Fare R${trip.price}\nYou 80% R${trip.price-o}\nWallet R${driver.wallet}`);const ru=getUser(trip.rider);ru.ratingPending=true;ru.points=(ru.points||0)+10;save();await sock.sendMessage(trip.riderJid,{text:`✅ DONE R${trip.price}\nPayshap ${PAYSHAP} or Cash\nRate 1-5 | TIP 20 | SHARE`});continue;}
-if(lower.startsWith('cancel')){for(const id in DB.trips)if(DB.trips[id].rider===phone&&DB.trips[id].status==='WAITING')DB.trips[id].status='CANCELLED';delete clients[phone];save();await send('✅ Cancelled');continue;}
-if(user.ratingPending&&['1','2','3','4','5'].includes(text)){user.ratingPending=false;save();await send(`⭐ Thanks ${text}/5`);continue;}
-if(loc||liveLoc){const lat=(loc||liveLoc).degreesLatitude,lon=(loc||liveLoc).degreesLongitude;if(clients[phone]?.step==='pickup'){clients[phone].pickup='Live Location';clients[phone].pickupGPS={lat,lon};clients[phone].step='dropoff';await send('✅ Got location 📍\nWhere to?');continue;}if(clients[phone]?.step==='dropoff'){clients[phone].dropoff='Location Pin';clients[phone].dropoffGPS={lat,lon};clients[phone].step='passengers';await send('1 Solo\n2 Group\n3 Parcel');continue;}clients[phone]={step:'dropoff',pickup:'Live Location',pickupGPS:{lat,lon}};await send('Got location 📍\nWhere to?');continue;}
-if(!clients[phone]&&(lower.includes('hi')||lower.includes('hello')||lower.includes('dumela')||lower.includes('taxi')||lower==='hey')){clients[phone]={step:'pickup'};await send(`Hi, welcome to Monthele Rides 🚕\n${SLOGAN}\n📞 ${BOOKING_NUMBER}\n\nWhere are you?`);continue;}
-if(clients[phone]?.step==='pickup'){clients[phone].pickup=text;clients[phone].pickupGPS=findPlace(text);clients[phone].step='dropoff';await send('Thank you. Where to?');continue;}
-if(clients[phone]?.step==='dropoff'){clients[phone].dropoff=text;clients[phone].dropoffGPS=findPlace(text);clients[phone].step='passengers';await send('Choose:\n1 Solo normal\n2 Group big car\n3 Parcel');continue;}
-if(clients[phone]?.step==='passengers'){
-if(text==='1')clients[phone].type=clients[phone].type||'SOLO';else if(text==='2')clients[phone].type='GROUP';else if(text==='3')clients[phone].type='PARCEL';else{await send('Reply 1,2 or 3');continue;}
-let km=10;if(clients[phone].pickupGPS&&clients[phone].dropoffGPS)km=haversine(clients[phone].pickupGPS,clients[phone].dropoffGPS);else if(clients[phone].pickupGPS||clients[phone].dropoffGPS)km=12;
-km=Math.max(2,Math.round(km*1.3*10)/10);const v=calcFare(km,clients[phone].type,{shared:clients[phone].shared});let fare=v.fare;
-if(clients[phone].promo){const pr=PROMOS[clients[phone].promo];fare=pr<1?Math.round(fare*(1-pr)):Math.max(20,fare-pr);}
-if(clients[phone].promoAmt)fare=Math.max(20,fare-clients[phone].promoAmt);
-clients[phone].fare=fare;clients[phone].km=km;clients[phone].step='confirm';
-const ride=clients[phone].shared?'Split':clients[phone].type==='SOLO'?'Solo':clients[phone].type==='GROUP'?'Group':clients[phone].type==='PARCEL'?'Parcel':clients[phone].type==='VIP'?'VIP':'Zoom';
-await send(`📍 ${clients[phone].pickup}\n🏁 ${clients[phone].dropoff}\n📏 ~${km}km 🚕 ${ride}\n💰 R${fare}${v.surge>1?`\n⚡ Surge ${v.surge}x`:''}\nPayshap ${PAYSHAP}\n\nYES to book\nI HAVE R${Math.round(fare*0.9)} | WOMEN | LATER | WAIT\nNOTE baby seat | RETURN | STOP shop | ACCESS`);continue;}
-if(clients[phone]?.step==='schedule'){clients[phone].schedule=text;clients[phone].step='confirm';await send(`✅ Scheduled ${text}\nReply YES`);continue;}
-if(clients[phone]?.step==='confirm'){
-if(lower==='women'){clients[phone].women=true;await send('✅ Women driver requested. YES');continue;}
-if(lower==='access'){clients[phone].access=true;await send('✅ Access priority noted. YES');continue;}
-if(upper.startsWith('NOTE ')){clients[phone].note=text.slice(5);await send('✅ Note saved for driver. YES');continue;}
-if(lower==='return'&&!clients[phone].returnTrip){clients[phone].returnTrip=true;clients[phone].fare=Math.round(clients[phone].fare*1.9);await send(`✅ Return trip R${clients[phone].fare}. YES`);continue;}
-if(upper.startsWith('STOP ')&&!clients[phone].stop){clients[phone].stop=text.slice(5);clients[phone].fare+=30;await send(`✅ Stop added +R30 = R${clients[phone].fare}. YES`);continue;}
-if(lower==='later'){clients[phone].step='schedule';await send('When? Tomorrow 7am');continue;}
-if(lower==='wait'){const old=clients[phone].fare;clients[phone].fare=Math.round(old*0.85);await send(`✅ Wait & Save R${clients[phone].fare} was R${old}. YES`);continue;}
-if(lower.startsWith('i have')){const offered=parseInt(text.replace(/\D/g,'')),min=Math.round(clients[phone].fare*0.85);if(!offered||offered<min){await send(`Lowest R${min}. YES`);continue;}clients[phone].fare=offered;await send(`✅ Offer R${offered}. YES`);continue;}
-if(lower==='yes'){
-const c=clients[phone];if(c.estimate){delete clients[phone];await send('💰 Estimate only. Hi to book.');continue;}
-const tripId=String(DB.nextTripId++),code=String(Math.floor(1000+Math.random()*9000));
-const free=((user.trips+1)%50===0);
-DB.trips[tripId]={id:tripId,rider:phone,riderJid:from,driver:'',from:c.pickup,to:c.dropoff,price:free?0:c.fare,status:'WAITING',code,type:c.type,note:c.note||'',stop:c.stop||'',access:!!c.access,women:!!c.women,returnTrip:!!c.returnTrip,schedule:c.schedule||'Now'};
-user.trips++;user.lastTrip=tripId;user.lastFrom=c.pickup;user.lastTo=c.dropoff;delete clients[phone];save();
-await send(`✅ Booking ${tripId}${free?' FREE TRIP 🎉':''}\n${c.pickup} → ${c.dropoff}\nR${free?0:c.fare} Code ${code}\nType SHARE to share trip`);
-const online=Object.entries(DB.drivers).filter(([p,d])=>d.status==='ONLINE'&&d.approved&&!d.suspended);
-if(!online.length)await send('😔 No driver online yet.');
-for(const[p,d]of online)await sock.sendMessage(d.jid||(p+'@s.whatsapp.net'),{text:`🚕 TRIP #${tripId} ${c.type}\n${c.pickup} → ${c.dropoff}${c.stop?`\nStop: ${c.stop}`:''}${c.note?`\nNote: ${c.note}`:''}${c.access?'\n♿ ACCESS priority':''}${c.women?'\n👩 Women requested':''}\nR${free?0:c.fare} ${c.schedule||'Now'}\nACCEPT ${tripId} or COUNTER ${tripId} amount`});
-continue;}
-await send('Reply YES or CANCEL');continue;}
-if(lower==='help'||lower==='menu'){await send(`🚕 MONTHELE\nHi book | PRICE | REPEAT\nSolo Group Parcel VIP SPLIT ZOOM\nSHARE REPORT LOST POINTS REF\nSUPPORT SOS`);continue;}
-if(!clients[phone]){await send('🚕 Monthele Rides\nType Hi to book\nHELP menu');continue;}
-}catch(e){console.log('Msg error:',e.message);}}});
-}catch(e){console.error(e);isStarting=false;setTimeout(startBot,5000);}}
-startBot();
+let dirty=false,saveTimer=null;
+function flush(){if(!dirty)return;try{const tmp=DB_PATH+'.tmp';fs.writeFileSync(tmp,JSON.stringify(DB));fs.renameSync(tmp,DB_PATH);dirty=false;}catch(e){log('save fail',e.message);}}
+function save(){dirty=true;if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;flush();},300);}
+function pushLedger(e){e.ts=Date.now();DB.ledger.entries.push(e);if(DB.ledger.entries.length>3000)DB.ledger.entries.splice(0,DB.ledger.entries.length-3000);}
+loadDB();
+
+function getUser(p){
+  const def={trips:0,points:0,credit:0,ratingPending:false,ratingTrip:'',lastMsg:0,lastTrip:'',lang:'en',favs:{},noShows:0,cancels:0,blocked:false,rSum:0,rCount:0,usedPromos:{},promo:'',ref:'',referredBy:'',refPaid:false,jid:'',liveLink:'',sosUntil:0};
+  let u=DB.users[p];if(!u||typeof u!=='object'){u=DB.users[p]={};}
+  for(const k of Object.keys(def))if(u[k]===undefined)u[k]=(typeof def[k]==='object')?JSON.parse(JSON.stringify(def[k])):def[k];
+  return u;
+}
+function getDriver(p){
+  if(!DB.drivers[p])DB.drivers[p]={};const d=DB.drivers[p];
+  const def={name:'',plate:'',car:'',area:'',status:'OFFLINE',wallet:0,trips:0,approved:false,suspended:false,jid:'',blocked:false,blockReason:'',blockedWeek:'',loc:null,rSum:0,rCount:0,cancels:0,claims:[],lastTrip:''};
+  for(const k of Object.keys(def))if(d[k]===undefined)d[k]=def[k];
+  return d;
+}
+function findDriver(p){const d=DB.drivers[p];return(d&&d.name)?getDriver(p):null;}
+function debtOf(d){return Math.max(0,round2(-(d.wallet||0)));}
+function getWeek(wk,p){if(!DB.weeks[wk])DB.weeks[wk]={};if(!DB.weeks[wk][p])DB.weeks[wk][p]={trips:0,fare:0,commission:0,net:0,paid:0,blocked:false};return DB.weeks[wk][p];}
+function normPhone(s){let d=String(s||'').replace(/\D/g,'');if(d.length===10&&d[0]==='0')return '27'+d.slice(1);if(d.length===9)return '27'+d;return d;}
+function jidFor(p){return(DB.drivers[p]&&DB.drivers[p].jid)||(DB.users[p]&&DB.users[p].jid)||p+'@s.whatsapp.net';}
+
+// ---------- PLACES (places.csv only: indexed, never downloaded) ----------
+const PLACES=[],NORMS=[],CORES=[],PLACE_KEYS=new Set(),BYNORM=new Map();
+let CSV_COUNT=0,LEARNED_COUNT=0,CSV_STATE='not loaded';
+function norm(s){let t=String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();t=t.replace(/\b(?:str|st)\b/g,'street').replace(/\brd\b/g,'road').replace(/\bave\b/g,'avenue');return t.replace(/[^a-z0-9]/g,'');}
+function core(n){return n.replace(/^(?:ga|ka|kwa)(?=.{4,})/,'');}
+function addPlace(name,lat,lon){
+  name=String(name||'').replace(/\s+/g,' ').trim();lat=Number(lat);lon=Number(lon);
+  if(name.length<2||!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||(lat===0&&lon===0))return false;
+  const n=norm(name);if(n.length<2)return false;
+  const k=n+'|'+lat.toFixed(4)+'|'+lon.toFixed(4);if(PLACE_KEYS.has(k))return false;PLACE_KEYS.add(k);
+  const i=PLACES.length;PLACES.push({name,lat,lon});NORMS.push(n);CORES.push(core(n));
+  let a=BYNORM.get(n);if(!a){a=[];BYNORM.set(n,a);}a.push(i);return true;
+}
+function parseCSVLine(l){const out=[];let cur='',q=false;for(let i=0;i<l.length;i++){const c=l[i];if(q){if(c==='"'){if(l[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}else if(c==='"')q=true;else if(c===','){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;}
+const SEED=[['Pick and Shovel Marishane',-24.724648,29.729884],['Pick n Shovel',-24.724648,29.729884],['140 Monthele Street',-24.73122,29.732473],['Monthele Rides HQ',-24.73122,29.732473],['Jane Furse Crossing',-24.75085,29.867655],['Jane Furse Plaza',-24.755163,29.856517],['Jane Furse Hospital',-24.76269,29.8676],['Mamone Supermarket',-24.718128,29.801774],['Ga-Tisane',-24.716941,29.787614],['Ga-Marishane',-24.7167,29.7333]];
+function loadCSV(){
+  for(const s of SEED)addPlace(s[0],s[1],s[2]);
+  const base=PLACES.length;
+  try{
+    const p=path.join(__dirname,'places.csv');
+    if(!fs.existsSync(p)){CSV_STATE='places.csv NOT FOUND';log(CSV_STATE);}
+    else{
+      const raw=fs.readFileSync(p,'utf8').replace(/^\uFEFF/,'');const lines=raw.split(/\r?\n/);
+      let ni=0,la=1,lo=2,start=0;
+      if(lines.length){const h=parseCSVLine(lines[0]);if(h.length>=3&&isNaN(parseFloat(h[1]))){start=1;
+        const a=h.findIndex(c=>/name|place|street|town|village/i.test(c)),b=h.findIndex(c=>/^\s*lat/i.test(c)),c2=h.findIndex(c=>/^\s*(lon|lng)/i.test(c));
+        if(a>=0)ni=a;if(b>=0)la=b;if(c2>=0)lo=c2;}}
+      for(let i=start;i<lines.length;i++){const l=lines[i];if(!l||l.length<5)continue;const a=parseCSVLine(l);if(a.length<3)continue;
+        let lat=parseFloat(a[la]),lon=parseFloat(a[lo]);if(isNaN(lat)||isNaN(lon))continue;
+        if(Math.abs(lat)>90&&Math.abs(lon)<=90){const t=lat;lat=lon;lon=t;}
+        addPlace(a[ni],lat,lon);}
+      CSV_STATE='loaded';
+    }
+  }catch(e){CSV_STATE='error '+e.message;log('CSV error',e.message);}
+  CSV_COUNT=PLACES.length-base;
+  for(const p of DB.learned||[])if(p&&addPlace(p.name,p.lat,p.lon))LEARNED_COUNT++;
+  log('Places',PLACES.length,'(csv',CSV_COUNT,'learned',LEARNED_COUNT+')');
+}
+loadCSV();
+function learnPlace(name,lat,lon){
+  name=String(name||'').replace(/\s+/g,' ').trim().slice(0,60);if(name.length<3)return false;
+  if(addPlace(name,lat,lon)){DB.learned.push({name,lat,lon});LEARNED_COUNT++;save();return true;}return false;
+}
+function haversine(a,b){const R6=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lon-a.lon)*Math.PI/180,x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLon/2)**2;return 2*R6*Math.asin(Math.sqrt(x));}
+function pickNearest(idxs,ref){if(!ref||idxs.length===1)return PLACES[idxs[0]];let b=idxs[0],bd=Infinity;for(const i of idxs){const d=haversine(ref,PLACES[i]);if(d<bd){bd=d;b=i;}}return PLACES[b];}
+function uniqueByName(idxs,max){const seen=new Set(),out=[];for(const i of idxs){if(seen.has(NORMS[i]))continue;seen.add(NORMS[i]);out.push(PLACES[i]);if(out.length>=max)break;}return out;}
+function searchPlaces(text,ref){
+  const q=norm(text);if(q.length<2)return{kind:'none',list:[]};const qc=core(q);
+  let ex=BYNORM.get(q)||[];
+  if(!ex.length){const alt=[];for(let i=0;i<NORMS.length;i++){if(CORES[i]===q||NORMS[i]===qc||CORES[i]===qc){alt.push(i);if(alt.length>=20)break;}}ex=alt;}
+  if(ex.length)return{kind:'found',place:pickNearest(ex,ref)};
+  if(q.length>=3){
+    const part=[];
+    for(let i=0;i<NORMS.length;i++){const n=NORMS[i];let r=-1;if(n.startsWith(q))r=0;else if(n.includes(q))r=1;else if(n.length>=4&&q.includes(n))r=2;if(r>=0){part.push([r,Math.abs(n.length-q.length),i]);if(part.length>=3000)break;}}
+    if(part.length){part.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const u=uniqueByName(part.map(x=>x[2]),5);
+      const all=new Set(part.map(x=>NORMS[x[2]]));
+      if(all.size===1)return{kind:'found',place:pickNearest(part.map(x=>x[2]),ref)};
+      return{kind:'list',list:u};}
+  }
+  const qb=new Set();for(let i=0;i<q.length-1;i++)qb.add(q.slice(i,i+2));const ql=Math.max(1,q.length-1);
+  let top=[];
+  for(let i=0;i<NORMS.length;i++){const n=NORMS[i];let hits=0;for(let k=0;k<n.length-1;k++)if(qb.has(n.slice(k,k+2)))hits++;
+    const sc=2*Math.min(hits,ql)/(ql+Math.max(1,n.length-1));
+    if(sc>=0.25&&(top.length<12||sc>top[top.length-1][0])){top.push([sc,i]);top.sort((a,b)=>b[0]-a[0]);if(top.length>12)top.pop();}}
+  if(!top.length)return{kind:'none',list:[]};
+  const list=uniqueByName(top.map(x=>x[1]),5);
+  const best=top[0][0],second=top.find(x=>NORMS[x[1]]!==NORMS[top[0][1]]);
+  if(best>=0.85&&(!second||second[0]<best-0.1))return{kind:'found',place:PLACES[top[0][1]]};
+  return{kind:'list',list};
+}
+function findExact(name){const a=BYNORM.get(norm(name));return a?PLACES[a[0]]:null;}
+const MENUS={janefurse:['Jane Furse Crossing','Jane Furse Plaza','Jane Furse Hospital'],marishane:['Pick and Shovel Marishane','140 Monthele Street','Ga-Marishane'],gamarishane:['Pick and Shovel Marishane','140 Monthele Street','Ga-Marishane'],mamone:['Mamone Supermarket','Mamone'],tisane:['Ga-Tisane','Tisane Motel'],gatisane:['Ga-Tisane','Tisane Motel']};
+
+// ---------- FARE (Bolt minus 3%) ----------
+function getSurge(ts){const s=sast(ts),h=s.h,d=s.dow;if((h>=6&&h<9)||(h>=16&&h<19))return 1.2;if(d===5&&h>=20)return 1.3;if(h>=22||h<5)return 1.15;return 1;}
+function calcFare(km,type,shared,ts){let b=15+km*6.5;if(type==='GROUP')b*=1.22;if(type==='VIP')b*=1.55;if(type==='ZOOM')b*=0.8;if(type==='PARCEL')b*=0.85;if(shared)b*=0.65;b*=0.97;const s=getSurge(ts);return{fare:Math.max(29,Math.round(b*s)),surge:s};}
+
+// ---------- MESSAGES (English / Sepedi) ----------
+const M={
+en:{
+hi:()=>'Hi, welcome to Monthele Rides\n'+SLOGAN+'\nWhere are you? Type a place or area (e.g. Jane Furse, Marishane, Mamone, Tisane).\nType HELP for commands.',
+where:t=>t+' Where are you?',
+live:n=>n+'\nSend LIVE location (compulsory): tap + > Location > Share live location.',
+liveReq:()=>'Live Location compulsory. Normal pin is not accepted for pickup.',
+livePin:()=>'Send LIVE location, not pin',
+liveOn:()=>'Live location ON.\nWhere would you like to go?',
+drop:()=>'Where would you like to go?',
+pax:()=>'1 Solo\n2 Group\n3 Parcel\n(Type STOP to add a stop)',
+yes:()=>'YES to book, OFFER amount to name your price, CANCEL to stop.',
+searching:()=>'Searching for a driver. We keep trying for about 3 minutes. CANCEL to stop.',
+cancelled:()=>'Cancelled. Type Hi',
+notFound:t=>'Place not found: '+t,
+similar:()=>'Similar places:',
+thanks:n=>'Thanks '+n+'/5'},
+nso:{
+hi:()=>'Dumela, o amogetÅ¡we go Monthele Rides\n'+SLOGAN+'\nO mo kae? Ngwala lefelo goba motse (mohlala: Jane Furse, Marishane, Mamone, Tisane).\nNgwala HELP go bona ditaelo.',
+where:t=>t+' O mo kae?',
+live:n=>n+'\nRomela LIVE location (e a hlokega): + > Location > Share live location.',
+liveReq:()=>'Live Location e a hlokega. Pin ya tlwaelo ga e amogelwe.',
+livePin:()=>'Romela LIVE location, e sego pin',
+liveOn:()=>'Live location e butÅ¡we.\nO yo ya kae?',
+drop:()=>'O yo ya kae?',
+pax:()=>'1 Motho a tee (Solo)\n2 Sehlopha (Group)\n3 Parcel\n(Ngwala STOP go oketÅ¡a lefelo)',
+yes:()=>'Ngwala YES go netefatÅ¡a, OFFER tlhwatlhwa go ikgethela theko, CANCEL go emiÅ¡a.',
+searching:()=>'Re nyaka mokgweri. Re leka metsotso e ka bago 3. CANCEL go emiÅ¡a.',
+cancelled:()=>'E khanseletÅ¡we. Ngwala Hi',
+notFound:t=>'Lefelo ga le a hwetÅ¡wa: '+t,
+similar:()=>'Mafelo a go swana:',
+thanks:n=>'Ke a leboga '+n+'/5'}};
+function tx(u,k,...a){const l=(u&&u.lang==='nso'&&M.nso[k])?M.nso:M.en;return l[k](...a);}
+
+// ---------- WHATSAPP SEND LAYER ----------
+let sock=null,isConnected=false,gen=0,starting=false,registered=false,lastConnectedAt=Date.now(),lastRestartAt=0,attempts=0,restartTimer=null,pairTimer=null;
+let lastQR='',lastCode='',codeBusy=false,lastCodeAt=0;
+const outbox=[];
+function chunkText(t){const out=[];t=String(t);while(t.length>3500){let i=t.lastIndexOf('\n',3500);if(i<500)i=3500;out.push(t.slice(0,i));t=t.slice(i);}out.push(t);return out;}
+async function sendJid(jid,text){
+  if(!jid||text===undefined||text===null||text==='')return false;
+  for(const part of chunkText(text)){
+    let ok=false;
+    for(let a=0;a<2&&!ok;a++){
+      try{if(!sock||!isConnected)throw new Error('offline');await sock.sendMessage(jid,{text:part});ok=true;}
+      catch(e){if(!isConnected){outbox.push({jid,text:part,ts:Date.now()});if(outbox.length>300)outbox.shift();return false;}await sleep(800);}
+    }
+    if(!ok)log('send failed',jid);
+  }
+  return true;
+}
+async function flushOutbox(){const items=outbox.splice(0,outbox.length);for(const o of items){if(Date.now()-o.ts>30*60000)continue;await sendJid(o.jid,o.text);await sleep(300);}}
+async function notifyOwner(t){return sendJid(DB.ownerJid||OWNER+'@s.whatsapp.net',t);}
+async function notifyPhone(p,t){return sendJid(jidFor(p),t);}
+
+// ---------- TRIP ENGINE ----------
+const timers={};
+function clearT(id){if(timers[id]){clearTimeout(timers[id]);delete timers[id];}}
+function activeTripOf(p){return Object.values(DB.trips).find(t=>(t.rider===p||t.driver===p)&&['WAITING','ACCEPTED','ARRIVED','ON_TRIP'].includes(t.status));}
+function riderOpenTrips(p){return Object.values(DB.trips).filter(t=>t.rider===p&&['SCHEDULED','WAITING','ACCEPTED','ARRIVED','ON_TRIP','NO_DRIVER'].includes(t.status));}
+function ratingText(d){return d.rCount?(Math.round(d.rSum/d.rCount*10)/10)+'/5':'new';}
+function drvFree(d){return(d.blocked||d.suspended||!d.approved)?'OFFLINE':'ONLINE';}
+function blockMsg(d){return 'BLOCKED. You owe '+R(debtOf(d))+'. Pay Payshap '+PAYSHAP+' then send PAID amount. After owner CONFIRM PAYMENT of the full amount you can go ONLINE.';}
+function canWork(d){if(!d.approved)return 'Not approved';if(d.suspended)return 'Suspended. Call '+BOOKING_NUMBER;if(d.blocked)return blockMsg(d);return '';}
+function nearbyDrivers(t){
+  const out=[];
+  for(const [p,d] of Object.entries(DB.drivers)){
+    if(!d||!d.name||d.status!=='ONLINE'||!d.approved||d.suspended||d.blocked||p===t.rider)continue;
+    if((t.offered||[]).includes(p)||(t.excluded||[]).includes(p))continue;
+    let dist=Infinity;if(d.loc&&Date.now()-d.loc.ts<20*60000&&t.pickupGPS)dist=haversine(d.loc,t.pickupGPS);
+    out.push({p,d,dist});
+  }
+  out.sort((a,b)=>a.dist===b.dist?(a.d.trips||0)-(b.d.trips||0):a.dist-b.dist);return out;
+}
+async function dispatch(id){
+  clearT(id);const t=DB.trips[id];if(!t||t.status!=='WAITING')return;
+  t.offered=t.offered||[];const c=nearbyDrivers(t);
+  if(!c.length){
+    if(t.offered.length){t.offered=[];t.rounds=(t.rounds||0)+1;}else t.empty=(t.empty||0)+1;
+    if((t.rounds||0)>=2||(t.empty||0)>=6){t.status='NO_DRIVER';t.current='';save();
+      await sendJid(t.riderJid,'No driver available now. Type RETRY or CANCEL. Support '+BOOKING_NUMBER);
+      await notifyOwner('No driver for trip #'+id+' '+t.from+' to '+t.to+' '+R(t.price));return;}
+    if(!t.noticed){t.noticed=true;await sendJid(t.riderJid,tx(getUser(t.rider),'searching'));}
+    save();timers[id]=setTimeout(()=>dispatch(id).catch(e=>log('dispatch',e.message)),t.offered.length?20000:30000);return;
+  }
+  const {p,d,dist}=c[0];t.offered.push(p);t.current=p;t.offerAt=Date.now();save();
+  const away=isFinite(dist)?'\nPickup '+(Math.round(dist*13)/10)+'km from you':'';
+  const extra=(t.stops&&t.stops.length?'\nStops: '+t.stops.join(', '):'')+(t.pax?'\nPassengers: '+t.pax:'')+(t.note?'\nParcel: '+t.note:'');
+  await sendJid(d.jid||p+'@s.whatsapp.net','TRIP #'+id+' '+t.from+' to '+t.to+'\n'+R(t.price)+' '+t.km+'km '+t.type+(t.shared?' SPLIT':'')+'\nPay: '+(t.pay||'CASH')+extra+away+'\n'+(t.pickupLink||'')+'\nACCEPT '+id+' or DECLINE '+id+' (60s)');
+  timers[id]=setTimeout(()=>offerTimeout(id,p).catch(e=>log('offerTimeout',e.message)),OFFER_MS);
+}
+async function offerTimeout(id,p){const t=DB.trips[id];if(!t||t.status!=='WAITING'||t.current!==p)return;await notifyPhone(p,'Trip #'+id+' expired.');await dispatch(id);}
+function etaMin(d,t){if(d.loc&&Date.now()-d.loc.ts<20*60000&&t.pickupGPS)return Math.max(2,Math.round(haversine(d.loc,t.pickupGPS)*1.3/35*60));return 0;}
+async function acceptTrip(phone,d,id,reply){
+  const t=DB.trips[id];
+  if(!t||t.status!=='WAITING'||t.current!==phone){await reply('Not waiting');return;}
+  clearT(id);t.status='ACCEPTED';t.driver=phone;t.acceptedAt=Date.now();d.status='BUSY';d.lastTrip=id;
+  const eta=etaMin(d,t);t.eta=eta;save();
+  await reply('ACCEPTED #'+id+' '+t.from+'\n'+(t.pickupLink||'')+'\nAsk rider for the 4-digit code. ARRIVED when there, then START code. ETA minutes: ETA 5');
+  await sendJid(t.riderJid,'Driver '+d.name+' '+d.car+' '+d.plate+' ('+ratingText(d)+')\nCode '+t.code+(eta?'\nETA about '+eta+' min':'')+'\nShare trip: SHARE 07xxxxxxxx. SOS for help.');
+}
+async function cancelTrip(t,role,reason){
+  clearT(t.id);const drv=t.driver?DB.drivers[t.driver]:null;reason=reason||'';
+  if(role==='driver'&&['ACCEPTED','ARRIVED'].includes(t.status)){
+    if(drv){drv.cancels=(drv.cancels||0)+1;drv.status=drvFree(drv);}
+    t.excluded=(t.excluded||[]).concat([t.driver]);t.history=(t.history||[]).concat([{driver:t.driver,reason,ts:Date.now()}]);
+    t.driver='';t.current='';t.status='WAITING';t.empty=0;t.rounds=0;t.offered=[];save();
+    await sendJid(t.riderJid,'Your driver cancelled ('+reason+'). Finding another driver.');
+    await dispatch(t.id);return;
+  }
+  t.status='CANCELLED';t.cancelBy=role;t.cancelReason=reason;
+  if(drv&&drv.status==='BUSY')drv.status=drvFree(drv);
+  if(role==='rider'){const u=getUser(t.rider);u.cancels=(u.cancels||0)+1;if(t.driver)await notifyPhone(t.driver,'Trip #'+t.id+' cancelled by rider. '+reason);}
+  else if(t.riderJid)await sendJid(t.riderJid,'Trip #'+t.id+' cancelled. '+reason);
+  save();
+}
+function nextRunAt(ts,rep){let n=ts+86400000;if(rep==='WEEKLY')return ts+7*86400000;if(rep==='WEEKDAYS'){while([0,6].includes(sast(n).dow))n+=86400000;}return n;}
+async function activateScheduled(t){
+  const u=getUser(t.rider);
+  if(u.loc&&Date.now()-u.loc.ts<30*60000)t.pickupGPS={lat:u.loc.lat,lon:u.loc.lon};
+  t.status='WAITING';t.offered=[];t.excluded=[];t.empty=0;t.rounds=0;save();
+  await sendJid(t.riderJid,'Your scheduled ride #'+t.id+' is starting now. '+tx(u,'searching'));
+  if(t.repeat){const id=String(DB.nextTripId++);const n=nextRunAt(t.runAt,t.repeat);
+    DB.trips[id]={...JSON.parse(JSON.stringify(t)),id,code:String(Math.floor(1000+Math.random()*9000)),status:'SCHEDULED',runAt:n,driver:'',current:'',offered:[],excluded:[],history:[],noticed:false,empty:0,rounds:0,created:Date.now()};
+    save();}
+  await dispatch(t.id);
+}
+
+// ---------- WEEKLY PAYMENT WINDOW ----------
+function driversWorked(wk){return Object.entries(DB.weeks[wk]||{}).filter(([p,w])=>w.trips>0&&DB.drivers[p]);}
+async function weeklyTick(){
+  if(!isConnected)return;const now=Date.now(),s=sast(now),wk=weekKey(now);const rem=DB.sched.rem;
+  const slots=[];
+  if(s.dow===5&&s.h>=6)slots.push('fri');
+  if(s.dow===6&&s.h>=9)slots.push('sat');
+  if(s.dow===0&&s.h>=9)slots.push('sun1');
+  if(s.dow===0&&s.h>=18)slots.push('sun2');
+  for(const sl of slots){
+    const key=wk+'|'+sl;if(rem[key])continue;rem[key]=true;save();
+    const head={fri:'FRIDAY REMINDER',sat:'SATURDAY REMINDER',sun1:'SUNDAY FINAL WARNING',sun2:'LAST CALL - deadline tonight 23:59'}[sl];
+    for(const [p] of driversWorked(wk)){const d=DB.drivers[p],debt=debtOf(d);if(debt<=0)continue;
+      await notifyPhone(p,head+'\nYou worked this week and owe '+R(debt)+' commission.\nPay Payshap '+PAYSHAP+' then send: PAID '+debt+'\nPay between Friday and Sunday 23:59. If not paid in full you are BLOCKED Monday 00:01.');await sleep(400);}
+  }
+  const prev=prevWeekKey(now);
+  if(!(s.dow===1&&s.h===0&&s.mi<1)&&DB.sched.blockedFor!==prev){
+    const blocked=[];
+    for(const [p,w] of driversWorked(prev)){const d=DB.drivers[p],debt=debtOf(d);if(debt>0&&!d.blocked){d.blocked=true;d.blockReason='WEEKLY';d.blockedWeek=prev;d.status='OFFLINE';w.blocked=true;blocked.push(p);
+      pushLedger({type:'AUTOBLOCK',driver:p,amount:debt,week:prev});}}
+    DB.sched.blockedFor=prev;save();
+    for(const p of blocked)await notifyPhone(p,blockMsg(getDriver(p)));
+    await notifyOwner('Monday auto-block for week '+prev+': '+(blocked.length?blocked.map(p=>DB.drivers[p].name+' '+p+' owes '+R(debtOf(DB.drivers[p]))).join('\n'):'none'));
+  }
+}
+function weekLines(wk){
+  const w=DB.weeks[wk]||{};const rows=Object.entries(w).filter(([p])=>DB.drivers[p]);
+  if(!rows.length)return 'No data';
+  return rows.map(([p,x])=>(DB.drivers[p].name||p)+' '+p+' trips '+x.trips+' fare '+R(x.fare)+' comm '+R(x.commission)+' paid '+R(x.paid)+' bal '+R(Math.max(0,x.commission-x.paid))+(x.blocked?' BLOCKED':'')).join('\n');
+}
+
+// ---------- BOT STATE ----------
+const clients={};
+const seen=new Map();const flood=new Map();
+function cleanName(t){return String(t||'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60);}
+function helpText(isOwner,isDrv){
+  let s='MONTHELE RIDES - '+SLOGAN+'\nHi = book a ride\nZOOM / VIP / SPLIT / PRICE\nTRIPS, CANCEL, SHARE 07xxxxxxxx, SOS, SUPPORT\nFAV, FAV SAVE name, REPEAT, SCHEDULE 07:30 DAILY\nPOINTS, REDEEM, REFERRAL, REF code, PROMO code\nSEPEDI / ENGLISH\nDRIVER = register as driver';
+  if(isDrv)s+='\n\nDRIVER: ONLINE OFFLINE ACCEPT id DECLINE id ARRIVED ETA 5 START code DONE NOSHOW CANCEL reason RATE 1-5 EARNINGS WEEK WALLET DEBT PAID amount TOPUP amount PAYOUT';
+  if(isOwner)s+='\n\nOWNER: drivers dash PLACES DEBTS WEEKLY STATUS APPROVE n SUSPEND n UNSUSPEND n BLOCK n UNBLOCK n CREDIT n amt CONFIRM PAYMENT n amt PAYOUTDONE n amt BLOCKRIDER n UNBLOCKRIDER n MYID';
+  return s;
+}
+function parseAmt(s){const v=parseFloat(String(s||'').replace(',','.').replace(/[^\d.]/g,''));return(isFinite(v)&&v>0&&v<100000)?round2(v):0;}
+function resolveDriver(arg){const c=normPhone(arg);return DB.drivers[c]&&DB.drivers[c].name?c:'';}
+
+// ---------- MESSAGE HANDLER ----------
+async function handle(m){
+  if(!m||!m.message||!m.key||m.key.fromMe)return;
+  const from=m.key.remoteJid;if(!from||from.endsWith('@g.us')||from==='status@broadcast'||from.endsWith('@broadcast')||from.endsWith('@newsletter'))return;
+  const id=m.key.id;if(id){if(seen.has(id))return;seen.set(id,1);if(seen.size>3000){const k=seen.keys().next().value;seen.delete(k);}}
+  const ts=Number(m.messageTimestamp&&m.messageTimestamp.low!==undefined?m.messageTimestamp.low:m.messageTimestamp)||0;if(ts&&Date.now()/1000-ts>600)return;
+  const phone=String(m.key.remoteJidAlt||from).split('@')[0].split(':')[0];
+  const msg=m.message.ephemeralMessage?.message||m.message.viewOnceMessage?.message||m.message;
+  const user=getUser(phone);user.jid=from;const drv=findDriver(phone);if(drv)drv.jid=from;
+  const isOwner=(phone===OWNER||phone===DB.ownerId);if(isOwner&&DB.ownerJid!==from){DB.ownerJid=from;save();}
+  const reply=t=>sendJid(from,t);
+  const fl=flood.get(phone)||[];const now=Date.now();fl.push(now);while(fl.length&&now-fl[0]>10000)fl.shift();flood.set(phone,fl);
+  if(user.mutedUntil&&now<user.mutedUntil)return;if(fl.length>15){user.mutedUntil=now+60000;return;}
+  const live=msg.liveLocationMessage,pin=msg.locationMessage;
+  if(live||pin){const l=live||pin;const lat=Number(l.degreesLatitude),lon=Number(l.degreesLongitude);
+    if(!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||(lat===0&&lon===0))return;
+    return handleLocation({phone,from,user,drv,reply,isOwner,lat,lon,isLive:!!live});}
+  const text=String(msg.conversation||msg.extendedTextMessage?.text||msg.imageMessage?.caption||'').trim().slice(0,500);
+  if(!text)return;
+  if(now-(user.lastMsg||0)<800)return;user.lastMsg=now;
+  const ctx={phone,from,user,drv,reply,isOwner,text,lower:text.toLowerCase(),upper:text.toUpperCase()};
+  const parts=text.split(/\s+/);ctx.cmd=parts[0].toUpperCase();ctx.args=parts.slice(1);ctx.arg=ctx.args.join(' ');
+  try{await handleText(ctx);}catch(e){log('text err',e&&e.stack||e);try{await reply('Something went wrong. Type CANCEL then Hi, or SUPPORT '+BOOKING_NUMBER);}catch(x){}}
+  save();
+}
+
+async function handleLocation(ctx){
+  const {phone,user,drv,reply,lat,lon,isLive}=ctx;const c=clients[phone];const link='https://maps.google.com/?q='+lat+','+lon;
+  if(isLive){user.liveLink=link;user.loc={lat,lon,ts:Date.now()};}
+  if(drv){drv.loc={lat,lon,ts:Date.now()};}
+  if(c)c.ts=Date.now();
+  if(isLive&&c&&c.step==='pickup_live'){
+    c.pickupGPS={lat,lon};c.pickupLink=link;
+    if(c.learnName){learnPlace(c.learnName,lat,lon);c.learnName='';}
+    if(c.dropoffGPS){c.step='passengers';await reply('Live location ON.\n'+tx(user,'pax'));}
+    else{c.step='dropoff';await reply(tx(user,'liveOn'));}
+    return;
+  }
+  if(!isLive&&c&&c.step==='pickup_live'){await reply(tx(user,'livePin'));return;}
+  if(!isLive&&c&&/^(dropoff|stop)/.test(c.step)){
+    const nm=c.dropLearn?cleanName(c.dropLearn):'';if(nm)learnPlace(nm,lat,lon);
+    const place={name:nm||'GPS Pin',lat,lon};
+    if(c.step.startsWith('stop')){c.stops=c.stops||[];c.stops.push(place);}else{c.dropoff=place.name;c.dropoffGPS={lat,lon};}
+    c.dropLearn='';c.step='passengers';await reply(tx(user,'pax'));return;
+  }
+  if(!isLive){return;}
+  if(user.sosUntil>Date.now()&&(!user.lastSosFwd||Date.now()-user.lastSosFwd>30000)){user.lastSosFwd=Date.now();await notifyOwner('SOS live '+phone+': '+link);}
+  const t=DB.trips[user.lastTrip];
+  if(t&&t.rider===phone){
+    if(['WAITING','ACCEPTED','SCHEDULED'].includes(t.status))t.pickupGPS={lat,lon};t.pickupLink=link;
+    if(t.driver&&['ACCEPTED','ARRIVED','ON_TRIP'].includes(t.status)&&(!t.lastLive||Date.now()-t.lastLive>30000)){t.lastLive=Date.now();await notifyPhone(t.driver,'Customer live:\n'+link);}
+  }
+  if(drv){const dt=DB.trips[drv.lastTrip];if(dt&&dt.driver===phone&&['ACCEPTED','ARRIVED'].includes(dt.status)&&(!dt.lastDLive||Date.now()-dt.lastDLive>60000)){dt.lastDLive=Date.now();await sendJid(dt.riderJid,'Driver live:\n'+link);}}
+}
+
+async function doSOS(ctx){
+  const {phone,user,reply}=ctx;const t=activeTripOf(phone)||DB.trips[user.lastTrip];const d=DB.drivers[phone];
+  let s='SOS ALERT\nFrom: '+phone+(d&&d.name?' (driver '+d.name+')':'')+'\n';
+  if(t){s+='Trip #'+t.id+' '+t.status+' code '+t.code+'\n'+t.from+' to '+t.to+'\nRider '+t.rider+'\n';const dv=t.driver&&DB.drivers[t.driver];if(dv)s+='Driver '+dv.name+' '+dv.car+' '+dv.plate+' '+t.driver+'\n';}
+  s+=user.liveLink?'Last location: '+user.liveLink+'\n':'No live location yet.\n';s+='Live updates will follow.';
+  user.sosUntil=Date.now()+30*60000;save();await notifyOwner(s);
+  await reply('Call 112 now. Support '+BOOKING_NUMBER+'. The owner has your trip details'+(user.liveLink?' and last live location':'')+'. Keep live location ON.');
+}
+
+async function handleText(ctx){
+  const {phone,user,drv,reply,isOwner,text,lower,upper,cmd,args,arg}=ctx;const c=clients[phone];
+  if(c)c.ts=Date.now();
+  if(upper==='MYID'){await reply('ID '+phone+' Owner '+(isOwner?'YES':'NO')+' Places '+PLACES.length);return;}
+  if(upper==='IAMOWNER '+PAYSHAP){DB.ownerId=phone;DB.ownerJid=ctx.from;save();await reply('Owner recognized. APPROVE ME');return;}
+  if(['SEPEDI','NSO'].includes(upper)||upper==='LANGUAGE SEPEDI'){user.lang='nso';await reply('Sepedi e kgethilwe. Ngwala Hi.');return;}
+  if(['ENGLISH','LANGUAGE ENGLISH'].includes(upper)){user.lang='en';await reply('English selected. Type Hi.');return;}
+  if(cmd==='CANCEL'){await doCancel(ctx);return;}
+  // driver registration
+  if(c&&c.step==='driver_name'){getDriver(phone).name=cleanName(text);c.step='driver_car';save();await reply('Car?');return;}
+  if(c&&c.step==='driver_car'){getDriver(phone).car=cleanName(text);c.step='driver_plate';save();await reply('Plate?');return;}
+  if(c&&c.step==='driver_plate'){getDriver(phone).plate=upper.slice(0,15);c.step='driver_area';save();await reply('Area?');return;}
+  if(c&&c.step==='driver_area'){const d=getDriver(phone);d.area=cleanName(text);d.jid=ctx.from;delete clients[phone];save();await reply('Wait approval');
+    await notifyOwner('New driver: '+d.name+' '+d.car+' '+d.plate+' '+d.area+'\nAPPROVE '+phone);return;}
+  if(upper==='SOS'){await doSOS(ctx);return;}
+  if(lower==='support'){await reply(BOOKING_NUMBER+' '+EMAIL);return;}
+  if(cmd==='HELP'||cmd==='MENU'||cmd==='AMEHLO'){await reply(helpText(isOwner,!!drv));return;}
+  if(c&&c.step==='pickup_live'){await reply(tx(user,'liveReq'));return;}
+  if(isOwner&&await ownerCmd(ctx))return;
+  if(drv&&await driverCmd(ctx))return;
+  if(await riderCmd(ctx))return;
+  if(lower==='driver'){clients[phone]={step:'driver_name',ts:Date.now()};await reply('Full name?');return;}
+  if(!clients[phone]&&user.ratingPending&&['1','2','3','4','5'].includes(text)){await rateDriver(ctx,Number(text));return;}
+  if(clients[phone]){if(await flow(ctx))return;}
+  if(!clients[phone]&&['hi','hello','hey','taxi','dumela','molo','start'].includes(lower)){
+    const open=riderOpenTrips(phone)[0];if(open){await reply(tripLine(open));return;}
+    if(user.blocked){await reply('Your account is blocked. Support '+BOOKING_NUMBER);return;}
+    clients[phone]={step:'pickup',ts:Date.now()};await reply(tx(user,'hi'));return;}
+  if(!clients[phone]){const open=riderOpenTrips(phone)[0];await reply(open?tripLine(open):'Monthele Rides Type Hi');}
+}
+
+function tripLine(t){
+  const dv=t.driver&&DB.drivers[t.driver];
+  return '#'+t.id+' '+t.status+' '+t.from+' to '+t.to+' '+R(t.price)+(t.runAt?' at '+pad(sast(t.runAt).h)+':'+pad(sast(t.runAt).mi)+' '+dayKey(t.runAt)+(t.repeat?' '+t.repeat:''):'')+(dv?'\nDriver '+dv.name+' '+dv.car+' '+dv.plate+' Code '+t.code:'')+'\nCANCEL '+t.id+' to cancel';
+}
+
+async function doCancel(ctx){
+  const {phone,user,reply,args}=ctx;
+  if(clients[phone]){delete clients[phone];await reply(tx(user,'cancelled'));return;}
+  let tid='',reason=args.join(' ');
+  if(args[0]&&/^\d+$/.test(args[0])&&DB.trips[args[0]]){tid=args[0];reason=args.slice(1).join(' ');}
+  let t=tid?DB.trips[tid]:null;
+  if(!t){t=Object.values(DB.trips).find(x=>x.rider===phone&&['WAITING','ACCEPTED','ARRIVED','NO_DRIVER','SCHEDULED'].includes(x.status))||Object.values(DB.trips).find(x=>x.driver===phone&&['ACCEPTED','ARRIVED'].includes(x.status));}
+  if(!t||(t.rider!==phone&&t.driver!==phone)){await reply(tx(user,'cancelled'));return;}
+  const role=t.driver===phone?'driver':'rider';
+  if(t.status==='ON_TRIP'){await reply('Trip already started. SOS for help or SUPPORT '+BOOKING_NUMBER);return;}
+  if(['ACCEPTED','ARRIVED'].includes(t.status)&&!reason){
+    await reply('Reason needed. Reply: '+(role==='driver'?'CANCEL car problem / CANCEL rider unreachable / CANCEL too far':'CANCEL changed plans / CANCEL driver too far / CANCEL wrong pickup'));return;}
+  if(!['WAITING','ACCEPTED','ARRIVED','NO_DRIVER','SCHEDULED'].includes(t.status)){await reply('Trip #'+t.id+' is '+t.status);return;}
+  await cancelTrip(t,role,reason);
+  await reply(role==='driver'&&t.status==='WAITING'?'Trip #'+t.id+' released. Rider gets another driver.':'Trip #'+t.id+' cancelled. Type Hi');
+}
+
+async function rateDriver(ctx,n){
+  const {phone,user,reply}=ctx;user.ratingPending=false;const t=DB.trips[user.ratingTrip];
+  if(t&&t.driver&&DB.drivers[t.driver]&&!t.rRating){const d=DB.drivers[t.driver];d.rSum=(d.rSum||0)+n;d.rCount=(d.rCount||0)+1;t.rRating=n;
+    if(n<=2)await notifyOwner('Low rating '+n+'/5 for driver '+d.name+' '+t.driver+' trip #'+t.id);
+    if(d.rCount>=5&&d.rSum/d.rCount<3.5)await notifyOwner('Driver '+d.name+' '+t.driver+' average '+ratingText(d));}
+  save();await reply(tx(user,'thanks',n));
+}
+
+// ---------- RIDER COMMANDS ----------
+async function riderCmd(ctx){
+  const {phone,user,reply,text,upper,cmd,args,arg}=ctx;
+  if(upper==='POINTS'){await reply('Points '+(user.points||0)+(user.credit?' Credit '+R(user.credit):'')+'\nREDEEM: 100 points = R10 off');return true;}
+  if(cmd==='REDEEM'){if((user.points||0)<100){await reply('Need 100 points. You have '+(user.points||0));return true;}user.points-=100;user.credit=(user.credit||0)+10;save();await reply('R10 credit added. Total credit '+R(user.credit));return true;}
+  if(cmd==='PROMO'){const code=args[0]?args[0].toUpperCase():'';
+    if(!code||PROMOS[code]===undefined){await reply('Invalid promo');return true;}
+    if(code==='FIRST'&&(user.trips>0||user.usedPromos.FIRST)){await reply('FIRST is for your first ride only');return true;}
+    user.promo=code;save();await reply('Promo saved');return true;}
+  if(cmd==='REFERRAL'||cmd==='INVITE'){if(!user.ref){let r;do{r='MR'+Math.random().toString(36).slice(2,7).toUpperCase();}while(DB.refs[r]);user.ref=r;DB.refs[r]=phone;save();}
+    await reply('Your referral code: '+user.ref+'\nFriend sends REF '+user.ref+' before first ride. You both get 50 points after their first trip.');return true;}
+  if(cmd==='REF'){const code=(args[0]||'').toUpperCase();const owner=DB.refs[code];
+    if(!owner||owner===phone){await reply('Invalid referral code');return true;}
+    if(user.trips>0||user.referredBy){await reply('Referral only before your first ride');return true;}
+    user.referredBy=owner;save();await reply('Referral saved. Book your first ride with Hi');return true;}
+  if(['ZOOM','VIP','SPLIT','PRICE'].includes(upper)){
+    if(user.blocked){await reply('Your account is blocked. Support '+BOOKING_NUMBER);return true;}
+    clients[phone]={step:'pickup',ts:Date.now(),type:upper==='SPLIT'?'SOLO':upper,shared:upper==='SPLIT',estimate:upper==='PRICE'};await reply(tx(user,'where',upper));return true;}
+  if(cmd==='TRIPS'||cmd==='STATUS'){const o=riderOpenTrips(phone);await reply(o.length?o.map(tripLine).join('\n\n'):'No active trips. Type Hi');return true;}
+  if(cmd==='RETRY'){const t=Object.values(DB.trips).find(x=>x.rider===phone&&x.status==='NO_DRIVER');if(!t){await reply('Nothing to retry');return true;}
+    t.status='WAITING';t.offered=[];t.excluded=[];t.rounds=0;t.empty=0;t.noticed=false;save();await reply(tx(user,'searching'));await dispatch(t.id);return true;}
+  if(cmd==='SHARE'){const t=activeTripOf(phone);const n=normPhone(args[0]);
+    if(!t||t.rider!==phone){await reply('No active trip to share');return true;}
+    if(!/^27\d{9}$/.test(n)){await reply('Use: SHARE 0821234567');return true;}
+    const dv=t.driver&&DB.drivers[t.driver];
+    await notifyPhone(n,'Trip shared by '+phone+'\nMonthele Rides #'+t.id+' '+t.status+'\n'+t.from+' to '+t.to+'\n'+(dv?'Driver '+dv.name+' '+dv.car+' '+dv.plate+'\n':'')+(user.liveLink?'Rider location: '+user.liveLink:''));
+    await reply('Trip shared with '+n);return true;}
+  if(cmd==='FAV'){
+    if(args[0]&&args[0].toUpperCase()==='SAVE'){const nm=cleanName(args.slice(1).join(' ')).toLowerCase();const r=user.lastRoute;
+      if(!nm||!r){await reply('Book a ride first, then FAV SAVE home');return true;}user.favs[nm]=r;save();await reply('Saved favourite '+nm+'. Use FAV '+nm);return true;}
+    if(!args.length){const k=Object.keys(user.favs);await reply(k.length?'Favourites: '+k.join(', ')+'\nFAV name to book. FAV SAVE name saves your last trip destination.':'No favourites. Book a ride then FAV SAVE home');return true;}
+    const f=user.favs[arg.toLowerCase()];if(!f){await reply('Favourite not found');return true;}
+    return startPreset(ctx,{dropoff:f.dropoff,dropoffGPS:f.dropoffGPS,stops:f.stops||[],type:f.type==='GROUP'||f.type==='PARCEL'?'SOLO':f.type});}
+  if(cmd==='REPEAT'){const r=user.lastRoute;if(!r){await reply('No previous trip');return true;}
+    return startPreset(ctx,{dropoff:r.dropoff,dropoffGPS:r.dropoffGPS,stops:r.stops||[],type:r.type==='GROUP'||r.type==='PARCEL'?'SOLO':r.type});}
+  if(cmd==='SCHEDULE'){
+    const mt=/^SCHEDULE\s+(?:(\d{1,2})[\/-](\d{1,2})\s+)?(\d{1,2})[:h.](\d{2})(?:\s+(DAILY|WEEKDAYS|WEEKLY))?$/.exec(upper);
+    if(!mt){await reply('Use: SCHEDULE 07:30 or SCHEDULE 25/12 07:30 or SCHEDULE 07:30 DAILY (DAILY, WEEKDAYS, WEEKLY)');return true;}
+    const s=sast(),h=+mt[3],mi=+mt[4];if(h>23||mi>59){await reply('Invalid time');return true;}
+    let run;if(mt[1]){let y=s.y;run=fromSast(y,+mt[2]-1,+mt[1],h,mi);if(run<Date.now())run=fromSast(y+1,+mt[2]-1,+mt[1],h,mi);}
+    else{run=fromSast(s.y,s.mo,s.d,h,mi);if(run<Date.now()+15*60000)run+=86400000;}
+    if(run<Date.now()+15*60000||run>Date.now()+31*86400000){await reply('Pick a time between 15 minutes and 30 days from now');return true;}
+    return startPreset(ctx,{sched:{runAt:run,repeat:mt[5]||''}});}
+  return false;
+}
+async function startPreset(ctx,preset){
+  const {phone,user,reply}=ctx;if(user.blocked){await reply('Your account is blocked. Support '+BOOKING_NUMBER);return true;}
+  clients[phone]=Object.assign({step:'pickup',ts:Date.now(),stops:[]},preset);
+  const extra=preset.sched?'Scheduled '+dayKey(preset.sched.runAt)+' '+pad(sast(preset.sched.runAt).h)+':'+pad(sast(preset.sched.runAt).mi)+(preset.sched.repeat?' '+preset.sched.repeat:'')+'\n':'';
+  await reply(extra+(preset.dropoff?'To: '+preset.dropoff+'\n':'')+'Where are you?');return true;
+}
+
+// ---------- BOOKING FLOW ----------
+function showList(c,list,kind,user){
+  c.options=list;c.step=kind+'_pick';
+  return tx(user,'similar')+'\n'+list.map((x,i)=>(i+1)+' '+x.name).join('\n')+'\nReply number'+(kind==='pickup'?', NEW to save a new place':', or send a location pin')+', or type another name.';
+}
+async function flow(ctx){
+  const {phone,user,reply,text,lower,upper}=ctx;const c=clients[phone];const st=c.step;
+  const kinds=['pickup','dropoff','stop'];
+  for(const kind of kinds){
+    if(st===kind){
+      if(MENUS[norm(text)]){c.menu=MENUS[norm(text)];c.step=kind+'_menu';await reply('Where exactly in '+text+'?\n'+c.menu.map((x,i)=>(i+1)+' '+x).join('\n'));return true;}
+      const r=searchPlaces(text,kind==='pickup'?null:c.pickupGPS);
+      if(text.length<3){await reply('Type at least 3 letters');return true;}
+      if(r.kind==='found'){await acceptPlace(ctx,kind,r.place);return true;}
+      const nm=cleanName(text);
+      if(kind==='pickup'){
+        if(!r.list.length){c.pickup=nm;c.learnName=nm;c.step='pickup_live';await reply(tx(user,'live',nm));return true;}
+        c.pending=nm;await reply(tx(user,'notFound',nm)+'\n'+showList(c,r.list,kind,user));return true;}
+      c.dropLearn=nm;
+      if(!r.list.length){await reply(tx(user,'notFound',nm)+'\nSend a location pin for it (I will save it), or type another name.');return true;}
+      await reply(tx(user,'notFound',nm)+'\n'+showList(c,r.list,kind,user));return true;
+    }
+    if(st===kind+'_menu'){
+      const n=parseInt(text);
+      if(n>=1&&n<=c.menu.length){const name=c.menu[n-1];const p=findExact(name);
+        if(p){await acceptPlace(ctx,kind,p);return true;}
+        if(kind==='pickup'){c.pickup=name;c.learnName=name;c.step='pickup_live';await reply(tx(user,'live',name));return true;}
+        c.dropLearn=name;c.step=kind;await reply('Send a location pin for '+name+' (I will save it).');return true;}
+      c.step=kind;await reply('Type exact place');return true;
+    }
+    if(st===kind+'_pick'){
+      const n=parseInt(text);
+      if(/^\d+$/.test(text.trim())&&n>=1&&n<=c.options.length){await acceptPlace(ctx,kind,c.options[n-1]);return true;}
+      if(upper==='NEW'){
+        if(kind==='pickup'){c.pickup=c.pending;c.learnName=c.pending;c.step='pickup_live';await reply(tx(user,'live',c.pending));return true;}
+        c.step=kind;await reply('Send a location pin for '+(c.dropLearn||'the place')+' (I will save it).');return true;}
+      c.step=kind;return flow(ctx);
+    }
+  }
+  if(st==='passengers'){
+    if(upper==='STOP'){if((c.stops||[]).length>=3){await reply('Maximum 3 extra stops');return true;}c.step='stop';await reply('Next stop? Type place or send pin');return true;}
+    if(text==='1'){c.type=c.type||'SOLO';return quote(ctx);}
+    if(text==='2'){c.type='GROUP';c.step='group_size';await reply('How many passengers? 2 to 6');return true;}
+    if(text==='3'){c.type='PARCEL';c.step='parcel_note';await reply('Parcel: receiver name, number and what is it?');return true;}
+    await reply('Reply 1,2,3 (or STOP)');return true;
+  }
+  if(st==='group_size'){const n=parseInt(text);if(!(n>=2&&n<=6)){await reply('Reply a number from 2 to 6');return true;}c.pax=n;return quote(ctx);}
+  if(st==='parcel_note'){if(text.length<3){await reply('Receiver name, number and what is it?');return true;}c.note=cleanName(text).slice(0,120);return quote(ctx);}
+  if(st==='confirm'){
+    const mo=/^OFFER\s+R?(\d{2,4})$/.exec(upper);
+    if(mo){const v=Number(mo[1]),min=Math.max(29,Math.round(c.quoted*0.85)),max=Math.round(c.quoted*2);
+      if(v<min||v>max){await reply('Offer between R'+min+' and R'+max);return true;}c.fare=v;await reply('Your offer R'+v+'. YES to book or CANCEL.');return true;}
+    const my=/^(yes|y|ja|ee)(\s+(cash|payshap))?$/.exec(lower);
+    if(!my){await reply('YES or CANCEL');return true;}
+    if(c.estimate){delete clients[phone];await reply('Estimate only');return true;}
+    return book(ctx,my[3]?my[3].toUpperCase():'CASH');
+  }
+  return false;
+}
+async function acceptPlace(ctx,kind,p){
+  const {user,reply}=ctx;const c=clients[ctx.phone];
+  if(kind==='pickup'){c.pickup=p.name;c.pickupGPS={lat:p.lat,lon:p.lon};c.step='pickup_live';await reply(tx(user,'live',p.name));return;}
+  if(kind==='dropoff'){c.dropoff=p.name;c.dropoffGPS={lat:p.lat,lon:p.lon};c.dropLearn='';c.step='passengers';await reply(tx(user,'pax'));return;}
+  c.stops=c.stops||[];c.stops.push({name:p.name,lat:p.lat,lon:p.lon});c.step='passengers';await reply(tx(user,'pax'));
+}
+async function quote(ctx){
+  const {phone,user,reply}=ctx;const c=clients[phone];
+  if(!c.pickupGPS||!c.dropoffGPS||!isFinite(c.pickupGPS.lat)){c.step='pickup_live';await reply(tx(user,'live',c.pickup||'Pickup'));return true;}
+  const path_=[c.pickupGPS,c.dropoffGPS].concat((c.stops||[]).map(s=>({lat:s.lat,lon:s.lon})));
+  let d=0;for(let i=1;i<path_.length;i++)d+=haversine(path_[i-1],path_[i]);
+  const km=Math.max(2,Math.round(d*1.3*10)/10);
+  if(km>250){delete clients[phone];await reply('Too far for this service. Call '+BOOKING_NUMBER);return true;}
+  const v=calcFare(km,c.type||'SOLO',c.shared,c.sched?c.sched.runAt:undefined);let fare=v.fare+STOP_FEE*(c.stops||[]).length;let note='';
+  const code=user.promo;
+  if(code&&PROMOS[code]!==undefined&&!(code==='FIRST'&&(user.trips>0||user.usedPromos.FIRST))){const pr=PROMOS[code];fare=pr<1?Math.round(fare*(1-pr)):Math.max(29,fare-pr);c.promoUsed=code;note+=' Promo '+code;}
+  else c.promoUsed='';
+  c.creditUsed=0;if(user.credit>0){const nf=Math.max(29,fare-user.credit);c.creditUsed=fare-nf;fare=nf;if(c.creditUsed>0)note+=' Credit -R'+c.creditUsed;}
+  c.fare=fare;c.quoted=fare;c.km=km;c.surge=v.surge;c.step='confirm';
+  const mins=Math.max(3,Math.round(km/40*60));
+  const online=Object.values(DB.drivers).filter(x=>x.status==='ONLINE'&&x.approved&&!x.suspended&&!x.blocked).length;
+  await reply('R'+fare+' '+c.pickup+' to '+c.dropoff+(c.stops&&c.stops.length?' +'+c.stops.length+' stop':'')+' '+km+'km ~'+mins+'min'+(v.surge>1?' (busy x'+v.surge+')':'')+note+'\n3% cheaper than Bolt\nPay cash or Payshap to driver. Drivers online: '+online+'\n'+(c.estimate?'PRICE only. CANCEL to close.':tx(user,'yes')));
+  return true;
+}
+async function book(ctx,pay){
+  const {phone,user,reply,from}=ctx;const c=clients[phone];
+  const id=String(DB.nextTripId++),code=String(Math.floor(1000+Math.random()*9000));
+  const sched=c.sched&&c.sched.runAt?c.sched:null;
+  const t={id,rider:phone,riderJid:from,driver:'',current:'',from:c.pickup,to:c.dropoff,pickupLink:c.pickupLink||'',pickupGPS:c.pickupGPS,dropGPS:c.dropoffGPS,stops:(c.stops||[]).map(s=>s.name),price:c.fare,status:sched?'SCHEDULED':'WAITING',code,type:c.type||'SOLO',shared:!!c.shared,km:c.km,pax:c.pax||0,note:c.note||'',pay,offered:[],excluded:[],created:Date.now()};
+  if(sched){t.runAt=sched.runAt;t.repeat=sched.repeat||'';}
+  DB.trips[id]=t;user.trips++;user.lastTrip=id;
+  user.lastRoute={pickup:c.pickup,dropoff:c.dropoff,dropoffGPS:c.dropoffGPS,stops:c.stops||[],type:c.type||'SOLO'};
+  if(c.promoUsed){if(c.promoUsed==='FIRST')user.usedPromos.FIRST=true;user.promo='';}
+  if(c.creditUsed>0)user.credit=Math.max(0,user.credit-c.creditUsed);
+  delete clients[phone];save();
+  await reply('Booking '+id+' R'+t.price+' Code '+code+(sched?'\nScheduled for '+dayKey(sched.runAt)+' '+pad(sast(sched.runAt).h)+':'+pad(sast(sched.runAt).mi)+(sched.repeat?' ('+sched.repeat+')':'')+'\nWe start looking 10 minutes before. Keep your live location ON.':'\nPay '+pay.toLowerCase()+' to driver. Share trip: SHARE 07xxxxxxxx'));
+  if(!sched)await dispatch(id);
+  return true;
+}
+
+// ---------- DRIVER COMMANDS ----------
+async function driverCmd(ctx){
+  const {phone,drv:d,reply,text,upper,cmd,args,arg}=ctx;
+  switch(cmd){
+  case 'ONLINE':{const w=canWork(d);if(w){await reply(w);return true;}d.status='ONLINE';save();await reply('ONLINE. Send your live location so nearest-driver dispatch can find you.');return true;}
+  case 'OFFLINE':{if(d.status==='BUSY'){await reply('You have an active trip. Finish with DONE first.');return true;}d.status='OFFLINE';save();await reply('OFFLINE');return true;}
+  case 'WALLET':await reply('Wallet '+WAL(d.wallet)+(d.wallet<0?' (you owe '+R(debtOf(d))+')':'')+'\nWeekly payment window Friday to Sunday 23:59. Payout '+PAYOUT_DAY);return true;
+  case 'DEBT':{await reply('You owe '+R(debtOf(d))+(d.blocked?'\nYou are BLOCKED.':'')+'\nPay Payshap '+PAYSHAP+' (reference '+phone+') then send: PAID amount\nDeadline Sunday 23:59, otherwise blocked Monday 00:01.');return true;}
+  case 'PAID':case 'TOPUP':{const a=parseAmt(arg);if(!a){await reply('Use: '+cmd+' 150 (amount you paid)');return true;}
+    d.claims=d.claims||[];d.claims.push({amount:a,ts:Date.now(),type:cmd});if(d.claims.length>50)d.claims.shift();save();
+    await notifyOwner('PAYMENT CLAIM: '+d.name+' '+phone+' says '+cmd+' '+R(a)+'. Check Payshap, then reply: CONFIRM PAYMENT '+phone+' '+a);
+    await reply('Received. Owner will check Payshap and CONFIRM PAYMENT. Your balance changes only after confirmation.');return true;}
+  case 'PAYOUT':{if((d.wallet||0)<=0){await reply('No credit to pay out. Wallet '+WAL(d.wallet));return true;}
+    await notifyOwner('PAYOUT REQUEST: '+d.name+' '+phone+' wallet '+R(d.wallet)+'. After paying reply: PAYOUTDONE '+phone+' '+d.wallet);
+    await reply('Payout request sent for '+R(d.wallet)+'. Payouts '+PAYOUT_DAY+'.');return true;}
+  case 'EARNINGS':case 'WEEK':{const wk=weekKey(),w=getWeek(wk,phone);const today=dayKey();
+    const td=Object.values(DB.trips).filter(t=>t.driver===phone&&t.status==='COMPLETED'&&t.doneAt&&dayKey(t.doneAt)===today);
+    await reply('Today: '+td.length+' trips, '+R(td.reduce((a,t)=>a+t.price,0))+' fare\nWeek '+wk+': '+w.trips+' trips, fare '+R(w.fare)+', commission '+R(w.commission)+', you keep '+R(w.net)+', paid '+R(w.paid)+'\nWallet '+WAL(d.wallet)+' Rating '+ratingText(d));return true;}
+  case 'ACCEPT':{const w=canWork(d);if(w){await reply(w);return true;}
+    if(d.status==='BUSY'){await reply('You are on a trip');return true;}
+    let id=args[0];if(!id){const t=Object.values(DB.trips).find(x=>x.status==='WAITING'&&x.current===phone);id=t&&t.id;}
+    await acceptTrip(phone,d,id,reply);return true;}
+  case 'DECLINE':{let id=args[0];if(!id){const t=Object.values(DB.trips).find(x=>x.status==='WAITING'&&x.current===phone);id=t&&t.id;}
+    const t=DB.trips[id];if(!t||t.status!=='WAITING'||t.current!==phone){await reply('Not waiting');return true;}
+    d.declines=(d.declines||0)+1;await reply('Declined');await dispatch(id);return true;}
+  case 'ARRIVED':{const t=Object.values(DB.trips).find(x=>x.driver===phone&&x.status==='ACCEPTED');if(!t){await reply('No accepted trip');return true;}
+    t.status='ARRIVED';t.arrivedAt=Date.now();save();await reply('Rider told. Ask for code, then START code. If no show after 5 min send NOSHOW.');
+    await sendJid(t.riderJid,'Your driver '+d.name+' has ARRIVED. '+d.car+' '+d.plate+'\nGive the driver code '+t.code);return true;}
+  case 'ETA':{const t=Object.values(DB.trips).find(x=>x.driver===phone&&['ACCEPTED','ARRIVED'].includes(x.status));const n=parseInt(args[0]);
+    if(!t||!(n>0&&n<=120)){await reply('Use: ETA 5 (minutes) on an accepted trip');return true;}
+    t.eta=n;save();await sendJid(t.riderJid,'Driver ETA about '+n+' min');await reply('ETA sent');return true;}
+  case 'START':{const code=(args[0]||'').trim();
+    const t=Object.values(DB.trips).find(x=>x.code===code&&x.driver===phone&&['ACCEPTED','ARRIVED'].includes(x.status));
+    if(!t){await reply('Wrong code');return true;}
+    t.status='ON_TRIP';t.startedAt=Date.now();save();await reply('STARTED DONE on arrival');
+    await sendJid(t.riderJid,'Trip started. Share it: SHARE 07xxxxxxxx. SOS for help.');return true;}
+  case 'DONE':{const t=Object.values(DB.trips).find(x=>x.driver===phone&&x.status==='ON_TRIP');if(!t){await reply('No trip');return true;}
+    t.status='COMPLETED';t.doneAt=Date.now();const o=round2(t.price*COMMISSION);t.commission=o;
+    d.wallet=round2((d.wallet||0)-o);d.trips++;d.status=drvFree(d);d.lastTrip=t.id;
+    DB.ledger.ownerTotal=round2(DB.ledger.ownerTotal+o);pushLedger({type:'COMMISSION',driver:phone,trip:t.id,amount:o,fare:t.price});
+    const w=getWeek(weekKey(),phone);w.trips++;w.fare=round2(w.fare+t.price);w.commission=round2(w.commission+o);w.net=round2(w.net+t.price-o);
+    const ru=getUser(t.rider);ru.ratingPending=true;ru.ratingTrip=t.id;ru.points=(ru.points||0)+10;
+    if(ru.referredBy&&!ru.refPaid){ru.refPaid=true;ru.points+=50;const rf=getUser(ru.referredBy);rf.points=(rf.points||0)+50;await notifyPhone(ru.referredBy,'Referral bonus: +50 points. Type POINTS');}
+    save();
+    await reply('DONE '+R(t.price)+' collected. Commission '+R(o)+' deducted. Wallet '+WAL(d.wallet)+'\nRate rider: RATE 1-5');
+    await sendJid(t.riderJid,'DONE '+R(t.price)+'. Pay cash or Payshap to driver. Rate 1-5');return true;}
+  case 'NOSHOW':{const t=Object.values(DB.trips).find(x=>x.driver===phone&&x.status==='ARRIVED');if(!t){await reply('Send ARRIVED first');return true;}
+    const left=NOSHOW_WAIT-(Date.now()-t.arrivedAt);if(left>0){await reply('Wait '+Math.ceil(left/60000)+' more minute(s) before NOSHOW');return true;}
+    t.status='NO_SHOW';d.status=drvFree(d);const ru=getUser(t.rider);ru.noShows=(ru.noShows||0)+1;
+    if(ru.noShows>=3){ru.blocked=true;await notifyOwner('Rider '+t.rider+' auto-blocked after '+ru.noShows+' no-shows. UNBLOCKRIDER '+t.rider);}
+    save();await reply('No-show recorded. You are free for new trips.');
+    await sendJid(t.riderJid,'Driver waited 5 minutes. Trip #'+t.id+' marked no-show.'+(ru.blocked?' Your account is blocked. Support '+BOOKING_NUMBER:' 3 no-shows block your account.'));return true;}
+  case 'RATE':{const n=parseInt(args[0]);const t=DB.trips[d.lastTrip];if(!(n>=1&&n<=5)||!t||t.driver!==phone||t.driverRated){await reply('Use RATE 1-5 after a completed trip');return true;}
+    t.driverRated=n;const ru=getUser(t.rider);ru.rSum+=n;ru.rCount++;
+    if(ru.rCount>=3&&ru.rSum/ru.rCount<2&&!ru.blocked){ru.blocked=true;await notifyOwner('Rider '+t.rider+' auto-blocked: low average rating. UNBLOCKRIDER '+t.rider);}
+    save();await reply('Thanks '+n+'/5');return true;}
+  }
+  return false;
+}
+
+// ---------- OWNER COMMANDS ----------
+async function ownerCmd(ctx){
+  const {phone,reply,lower,upper,cmd,args,arg}=ctx;
+  if(lower==='drivers'){let s='DRIVERS\n';for(const [p,d] of Object.entries(DB.drivers)){if(!d.name)continue;s+=(d.approved?'Approved ':'Pending ')+d.name+' '+p+' '+d.status+' '+WAL(d.wallet)+(d.blocked?' BLOCKED':'')+(d.suspended?' SUSPENDED':'')+'\n';}await reply(s);return true;}
+  if(lower==='dash'){
+    const tr=Object.values(DB.trips),today=dayKey();const done=tr.filter(t=>t.status==='COMPLETED');const td=done.filter(t=>t.doneAt&&dayKey(t.doneAt)===today);
+    const ds=Object.values(DB.drivers).filter(d=>d.name);const owed=ds.reduce((a,d)=>a+debtOf(d),0);
+    await reply('DASH\nTrips '+tr.length+' Active '+tr.filter(t=>['WAITING','ACCEPTED','ARRIVED','ON_TRIP'].includes(t.status)).length+' Scheduled '+tr.filter(t=>t.status==='SCHEDULED').length+'\nDone today '+td.length+' ('+R(td.reduce((a,t)=>a+t.price,0))+')\nYour 20% R'+round2(DB.ledger.ownerTotal)+' Received '+R(DB.ledger.received)+' Owed to you '+R(owed)+'\nDrivers '+ds.length+' Online '+ds.filter(d=>d.status==='ONLINE').length+' Busy '+ds.filter(d=>d.status==='BUSY').length+' Blocked '+ds.filter(d=>d.blocked).length+'\nRiders '+Object.keys(DB.users).length+' Places '+PLACES.length);return true;}
+  if(upper==='PLACES'){await reply('Places '+PLACES.length+'\nplaces.csv: '+CSV_STATE+' ('+CSV_COUNT+' loaded)\nLearned from live location: '+LEARNED_COUNT);return true;}
+  if(upper==='STATUS'){await reply('Connected '+isConnected+' Uptime '+Math.round(process.uptime())+'s Places '+PLACES.length+' Mem '+Math.round(process.memoryUsage().rss/1048576)+'MB Week '+weekKey()+' Time '+dayKey()+' '+pad(sast().h)+':'+pad(sast().mi));return true;}
+  if(upper==='DEBTS'){const rows=Object.entries(DB.drivers).filter(([p,d])=>d.name&&(debtOf(d)>0||d.blocked));const wk=weekKey();
+    let tot=0;const s=rows.map(([p,d])=>{tot+=debtOf(d);const w=(DB.weeks[wk]||{})[p]||{};return d.name+' '+p+' owes '+R(debtOf(d))+' paid this week '+R(w.paid||0)+(d.blocked?' BLOCKED':' ok');}).join('\n');
+    await reply('DEBTS\n'+(s||'No debts')+'\nTotal owed '+R(tot));return true;}
+  if(cmd==='WEEKLY'){const wk=args[0]&&args[0].toUpperCase()==='LAST'?prevWeekKey():weekKey();await reply('WEEK '+wk+'\n'+weekLines(wk));return true;}
+  if(cmd==='APPROVE'||cmd==='SUSPEND'||cmd==='UNSUSPEND'){
+    const a=(args[0]||'').toUpperCase();const c=a==='ME'?phone:resolveDriver(a);
+    if(!c||!DB.drivers[c]||!DB.drivers[c].name){await reply('Driver not found');return true;}
+    const d=getDriver(c);
+    if(cmd==='APPROVE'){d.approved=true;d.suspended=false;}else if(cmd==='SUSPEND'){d.suspended=true;d.status='OFFLINE';}else d.suspended=false;
+    save();await reply(cmd+' '+d.name);await notifyPhone(c,cmd==='APPROVE'?'You are approved. Type ONLINE.':cmd==='SUSPEND'?'Your account is suspended. Call '+BOOKING_NUMBER:'Suspension lifted.');return true;}
+  if(cmd==='BLOCK'||cmd==='UNBLOCK'){const c=resolveDriver(args[0]);if(!c){await reply('Driver not found. Use '+cmd+' 0821234567');return true;}const d=getDriver(c);
+    if(cmd==='BLOCK'){d.blocked=true;d.blockReason='MANUAL';d.status='OFFLINE';pushLedger({type:'BLOCK',driver:c});await notifyPhone(c,'You are blocked. Call '+BOOKING_NUMBER);}
+    else{d.blocked=false;d.blockReason='';pushLedger({type:'UNBLOCK',driver:c,amount:debtOf(d)});const w=(DB.weeks[d.blockedWeek]||{})[c];if(w)w.blocked=false;await notifyPhone(c,'You are unblocked. Type ONLINE. Owed '+R(debtOf(d)));}
+    save();await reply(cmd+' '+d.name+' done');return true;}
+  if(cmd==='CREDIT'){const c=resolveDriver(args[0]);const a=parseAmt(args[1]);if(!c||!a){await reply('Use: CREDIT 0821234567 100');return true;}
+    const d=getDriver(c);d.wallet=round2((d.wallet||0)+a);pushLedger({type:'CREDIT',driver:c,amount:a});save();await reply('Credited '+R(a)+' to '+d.name+'. Wallet '+WAL(d.wallet));await notifyPhone(c,'Wallet credited '+R(a)+'. Wallet '+WAL(d.wallet));return true;}
+  if(upper.startsWith('CONFIRM PAYMENT')){const c=resolveDriver(args[1]);const a=parseAmt(args[2]);if(!c||!a){await reply('Use: CONFIRM PAYMENT 0821234567 150');return true;}
+    const d=getDriver(c);const before=debtOf(d);d.wallet=round2((d.wallet||0)+a);DB.ledger.received=round2(DB.ledger.received+a);
+    getWeek(weekKey(),c).paid=round2(getWeek(weekKey(),c).paid+a);pushLedger({type:'PAYMENT',driver:c,amount:a});
+    let msg='Payment '+R(a)+' confirmed. Wallet '+WAL(d.wallet);
+    if(d.blocked&&d.blockReason==='WEEKLY'){if(debtOf(d)<=0){d.blocked=false;d.blockReason='';const w=(DB.weeks[d.blockedWeek]||{})[c];if(w)w.blocked=false;msg+='\nYou are UNBLOCKED. Type ONLINE.';}else msg+='\nStill blocked: owe '+R(debtOf(d))+'. Pay the full amount.';}
+    save();await notifyPhone(c,msg);await reply('Confirmed '+R(a)+' for '+d.name+' (owed before '+R(before)+', now '+R(debtOf(d))+')'+(d.blocked?' STILL BLOCKED':''));return true;}
+  if(cmd==='PAYOUTDONE'){const c=resolveDriver(args[0]);const a=parseAmt(args[1]);if(!c||!a){await reply('Use: PAYOUTDONE 0821234567 150');return true;}
+    const d=getDriver(c);if(a>(d.wallet||0)){await reply('Amount more than wallet '+WAL(d.wallet));return true;}
+    d.wallet=round2(d.wallet-a);pushLedger({type:'PAYOUT',driver:c,amount:a});save();await reply('Payout recorded. Wallet '+WAL(d.wallet));await notifyPhone(c,'Payout '+R(a)+' paid. Wallet '+WAL(d.wallet));return true;}
+  if(cmd==='BLOCKRIDER'||cmd==='UNBLOCKRIDER'){const n=normPhone(args[0]);if(!DB.users[n]){await reply('Rider not found');return true;}
+    const u=getUser(n);u.blocked=cmd==='BLOCKRIDER';if(!u.blocked){u.noShows=0;u.rSum=0;u.rCount=0;}save();await reply(cmd+' '+n+' done');return true;}
+  return false;
+}
+
+// ---------- WHATSAPP CONNECTION ----------
+function killSock(){const s=sock;sock=null;isConnected=false;if(!s)return;try{s.ev.removeAllListeners();}catch(e){}try{s.end(undefined);}catch(e){}try{s.ws&&s.ws.close();}catch(e){}}
+function clearPair(){if(pairTimer){clearInterval(pairTimer);pairTimer=null;}}
+function scheduleStart(ms){if(restartTimer)clearTimeout(restartTimer);restartTimer=setTimeout(()=>{restartTimer=null;startBot().catch(e=>log('startBot',e.message));},ms);}
+async function refreshCode(s,state,g){
+  if(codeBusy||g!==gen||state.creds.registered)return;if(lastCode&&Date.now()-lastCodeAt<60000)return;
+  codeBusy=true;try{lastCode=await s.requestPairingCode(PAIR_NUMBER);lastCodeAt=Date.now();}catch(e){log('pair code',e.message);}finally{codeBusy=false;}
+}
+const chains=new Map();
+function enqueue(m){
+  const k=m&&m.key;const ph=k?String(k.remoteJidAlt||k.remoteJid||'x').split('@')[0]:'x';
+  const prev=chains.get(ph)||Promise.resolve();
+  const next=prev.then(()=>handle(m)).catch(e=>log('handle',e&&e.stack||e)).then(()=>{if(chains.get(ph)===next)chains.delete(ph);});
+  chains.set(ph,next);
+}
+async function resumeTrips(){for(const t of Object.values(DB.trips)){if(t.status==='WAITING'&&!timers[t.id]){t.offered=[];t.current='';dispatch(t.id).catch(e=>log('resume',e.message));}}}
+async function startBot(){
+  if(starting)return;starting=true;const myGen=++gen;
+  try{
+    killSock();clearPair();
+    const {state,saveCreds}=await useMultiFileAuthState(AUTH);
+    let version;try{version=(await fetchLatestBaileysVersion()).version;}catch(e){log('version fetch failed, using default');}
+    if(myGen!==gen)return;
+    const s=makeWASocket({...(version?{version}:{}),logger:pino({level:'silent'}),printQRInTerminal:false,auth:state,browser:['Monthele Rides','Chrome','1.0'],syncFullHistory:false});
+    sock=s;registered=!!state.creds.registered;
+    s.ev.on('creds.update',()=>{try{saveCreds();}catch(e){log('creds',e.message);}});
+    pairTimer=setInterval(()=>{if(!isConnected)refreshCode(s,state,myGen);},25000);
+    s.ev.on('connection.update',async u=>{
+      try{
+        if(myGen!==gen)return;const {connection,lastDisconnect,qr}=u;if(connection)log('wa',connection);
+        if(qr){lastQR=qr;await refreshCode(s,state,myGen);}
+        if(connection==='open'){isConnected=true;registered=true;lastQR='';lastCode='';lastConnectedAt=Date.now();attempts=0;clearPair();flushOutbox().catch(()=>{});setTimeout(()=>resumeTrips().catch(()=>{}),3000);}
+        if(connection==='close'){
+          isConnected=false;clearPair();const code=lastDisconnect&&lastDisconnect.error&&lastDisconnect.error.output&&lastDisconnect.error.output.statusCode;
+          if(code===DisconnectReason.loggedOut){try{fs.rmSync(AUTH,{recursive:true,force:true});}catch(e){}registered=false;log('logged out - auth cleared, new pairing needed');scheduleStart(3000);}
+          else{attempts++;let delay=Math.min(60000,2000*Math.pow(2,Math.min(attempts,5)))+Math.floor(Math.random()*1000);if(code===DisconnectReason.connectionReplaced)delay=Math.max(delay,30000);scheduleStart(delay);}
+        }
+      }catch(e){log('conn.update',e.message);}
+    });
+    s.ev.on('messages.upsert',({messages,type})=>{try{if(myGen!==gen||type!=='notify')return;for(const m of messages)enqueue(m);}catch(e){log('upsert',e.message);}});
+  }catch(e){log('startBot error',e&&e.message);scheduleStart(5000);}
+  finally{starting=false;}
+}
+
+// ---------- WEB SERVER / KEEP ALIVE ----------
+const app=express();app.use(express.json());
+app.get('/',(r,s)=>s.send('Monthele Rides LIVE places:'+PLACES.length));
+app.get('/ping',(r,s)=>s.send('OK'));
+app.get('/health',(r,s)=>s.json({ok:true,connected:isConnected,places:PLACES.length,uptime:process.uptime()}));
+app.get('/qr',async(r,s)=>{
+  try{
+    if(isConnected)return s.send('<h1>ALREADY LINKED</h1>');
+    if(!lastQR&&!lastCode)return s.send('<h2>Generating...</h2><script>setTimeout(()=>location.reload(),4000)</script>');
+    let h='';if(lastQR)try{h='<img src="'+await QRCode.toDataURL(lastQR)+'" style="width:300px"/>';}catch(e){}
+    s.send(h+'<h1>'+(lastCode||'')+'</h1><script>setTimeout(()=>location.reload(),20000)</script>');
+  }catch(e){s.status(500).send('error');}
+});
+app.use((err,r,s,n)=>{log('express',err&&err.message);try{s.status(500).send('error');}catch(e){}});
+app.listen(PORT,()=>log('Monthele '+PORT));
+
+setInterval(async()=>{try{if(process.env.RENDER_EXTERNAL_URL&&typeof fetch==='function'){await fetch(process.env.RENDER_EXTERNAL_URL+'/ping',{signal:AbortSignal.timeout(15000)});}}catch(e){}},240000);
+setInterval(()=>{try{
+  if(registered&&!isConnected&&!starting&&Date.now()-lastConnectedAt>120000&&Date.now()-lastRestartAt>120000){lastRestartAt=Date.now();log('watchdog: restarting WhatsApp');scheduleStart(500);}
+}catch(e){log('watchdog',e.message);}},60000);
+setInterval(()=>{try{
+  log('heartbeat connected='+isConnected+' places='+PLACES.length+' uptime='+Math.round(process.uptime())+'s mem='+Math.round(process.memoryUsage().rss/1048576)+'MB');
+  flush();if(fs.existsSync(DB_PATH))fs.copyFileSync(DB_PATH,DB_PATH+'.bak');
+}catch(e){}},600000);
+setInterval(async()=>{
+  try{
+    const now=Date.now();
+    for(const t of Object.values(DB.trips)){if(t.status==='SCHEDULED'&&t.runAt&&now>=t.runAt-600000&&isConnected){await activateScheduled(t);}}
+    await weeklyTick();
+    for(const k of Object.keys(clients))if(now-(clients[k].ts||0)>30*60000)delete clients[k];
+    for(const [k,v] of flood)if(!v.length||now-v[v.length-1]>60000)flood.delete(k);
+    const keys=Object.keys(DB.trips);if(keys.length>6000){const old=keys.filter(k=>['COMPLETED','CANCELLED','NO_SHOW','NO_DRIVER'].includes(DB.trips[k].status)).slice(0,keys.length-5000);for(const k of old)delete DB.trips[k];save();}
+    const wks=Object.keys(DB.sched.rem||{});if(wks.length>200){for(const k of wks.slice(0,wks.length-100))delete DB.sched.rem[k];save();}
+  }catch(e){log('tick',e&&e.message);}
+},30000);
+function shutdown(){try{flush();}catch(e){}process.exit(0);}
+process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
+startBot().catch(e=>log('start',e.message));
