@@ -706,7 +706,7 @@ function enqueue(m){
 }
 async function resumeTrips(){for(const t of Object.values(DB.trips)){if(t.status==='WAITING'&&!timers[t.id]){t.offered=[];t.current='';dispatch(t.id).catch(e=>log('resume',e.message));}}}
 async function startBot(){
-  if(starting)return;starting=true;const myGen=++gen;
+  if(starting)return;starting=true;const myGen=++gen;lastQR='';lastCode='';lastCodeAt=0;codeBusy=false;
   try{
     killSock();clearPair();
     const {state,saveCreds}=await useMultiFileAuthState(AUTH);
@@ -714,7 +714,7 @@ async function startBot(){
     if(myGen!==gen)return;
     const s=makeWASocket({...(version?{version}:{}),logger:pino({level:'silent'}),printQRInTerminal:false,auth:state,browser:['Monthele Rides','Chrome','1.0'],syncFullHistory:false});
     sock=s;registered=!!state.creds.registered;
-    s.ev.on('creds.update',()=>{try{saveCreds();}catch(e){log('creds',e.message);}});
+    s.ev.on('creds.update',()=>{Promise.resolve().then(()=>saveCreds()).catch(e=>log('creds save',e&&e.message));});
     pairTimer=setInterval(()=>{if(!isConnected)refreshCode(s,state,myGen);},25000);
     s.ev.on('connection.update',async u=>{
       try{
@@ -723,8 +723,8 @@ async function startBot(){
         if(connection==='open'){isConnected=true;registered=true;lastQR='';lastCode='';lastConnectedAt=Date.now();attempts=0;clearPair();flushOutbox().catch(()=>{});setTimeout(()=>resumeTrips().catch(()=>{}),3000);}
         if(connection==='close'){
           isConnected=false;clearPair();const code=lastDisconnect&&lastDisconnect.error&&lastDisconnect.error.output&&lastDisconnect.error.output.statusCode;
-          if(code===DisconnectReason.loggedOut){try{fs.rmSync(AUTH,{recursive:true,force:true});}catch(e){}registered=false;log('logged out - auth cleared, new pairing needed');scheduleStart(3000);}
-          else{attempts++;let delay=Math.min(60000,2000*Math.pow(2,Math.min(attempts,5)))+Math.floor(Math.random()*1000);if(code===DisconnectReason.connectionReplaced)delay=Math.max(delay,30000);scheduleStart(delay);}
+          log('wa close code',code);if(code===DisconnectReason.loggedOut){try{fs.rmSync(AUTH,{recursive:true,force:true});}catch(e){}registered=false;log('logged out - auth cleared, new pairing needed');scheduleStart(3000);}
+          else{let delay;if(code===DisconnectReason.restartRequired)delay=500;else if(!state.creds.registered)delay=2500;else{attempts++;delay=Math.min(60000,2000*Math.pow(2,Math.min(attempts,5)))+Math.floor(Math.random()*1000);}if(code===DisconnectReason.connectionReplaced)delay=Math.max(delay,30000);scheduleStart(delay);}
         }
       }catch(e){log('conn.update',e.message);}
     });
