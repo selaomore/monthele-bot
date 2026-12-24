@@ -1,5 +1,4 @@
-// MONTHELE RIDES v6.0 FINAL
-// Solo Group Parcel VIP Split Zoom + Counter Share Report Lost Note Return Stop Access Points Ref
+// MONTHELE RIDES v6.0 FINAL FIXED
 const express=require('express');const QRCode=require('qrcode');
 const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}=require('@whiskeysockets/baileys');
 const pino=require('pino');const fs=require('fs');const path=require('path');
@@ -47,7 +46,6 @@ const user=getUser(phone),driver=getDriver(phone);driver.jid=from;
 const now=Date.now();if(now-(user.lastMsg||0)<800)continue;user.lastMsg=now;save();
 const send=t=>sock.sendMessage(from,{text:t});
 const myTrip=()=>DB.trips[user.lastTrip];
-
 if(upper==='SOS'){await send(`🚨 SOS\nCall ${EMERGENCY}\nSupport ${BOOKING_NUMBER}`);await sock.sendMessage(OWNER+'@s.whatsapp.net',{text:`🚨 SOS from ${phone}`});continue;}
 if(lower==='support'||lower==='contact'){await send(`📞 SUPPORT\n${BOOKING_NUMBER}\nOwner ${PAYSHAP}\n${EMAIL}`);continue;}
 if(upper==='POINTS'){await send(`⭐ Points ${user.points||0}\nTrips ${user.trips}\nEvery 50th trip FREE`);continue;}
@@ -64,7 +62,6 @@ if(upper==='VIP'||upper==='PREMIUM'){clients[phone]={step:'pickup',type:'VIP'};a
 if(upper==='PRICE'){clients[phone]={step:'pickup',estimate:true};await send('💰 Price estimate\nWhere are you?');continue;}
 if(upper==='REPEAT'){if(!user.lastFrom){await send('No last trip. Type Hi');continue;}clients[phone]={step:'passengers',pickup:user.lastFrom,dropoff:user.lastTo,pickupGPS:findPlace(user.lastFrom),dropoffGPS:findPlace(user.lastTo)};await send(`🔁 ${user.lastFrom} → ${user.lastTo}\n1 Solo\n2 Group\n3 Parcel`);continue;}
 if(upper.startsWith('TIP ')){const amt=parseInt(upper.slice(4)),last=myTrip();if(last&&last.driver&&!isNaN(amt)){DB.drivers[last.driver].wallet+=amt;save();await send(`✅ Tip R${amt} sent!`);}continue;}
-
 if(phone===OWNER){
 if(lower==='report'||lower==='dash'){const on=Object.values(DB.drivers).filter(d=>d.status==='ONLINE').length;await send(`📊 DASHBOARD\nDrivers ${Object.keys(DB.drivers).length} Online ${on}\nTrips ${Object.keys(DB.trips).length}\nYour 20% R${DB.ledger.ownerTotal}`);continue;}
 if(lower==='drivers'){let s='👑 DRIVERS\n\n';for(const[p,d]of Object.entries(DB.drivers))s+=`${d.approved?'✅':'⏳'} ${d.name} ${p} ${d.status} R${d.wallet}\n`;await send(s);continue;}
@@ -72,7 +69,6 @@ if(lower==='trips'){let s='🚕 TRIPS\n\n';for(const t of Object.values(DB.trips
 if(upper.startsWith('APPROVE ')||upper.startsWith('SUSPEND ')||upper.startsWith('UNSUSPEND ')){const parts=upper.split(' '),t=parts[1].replace(/\D/g,''),c=t.startsWith('27')?t:'27'+t.replace(/^0/,'');if(!DB.drivers[c]){await send('❌ Not found '+c);continue;}if(parts[0]==='APPROVE')DB.drivers[c].approved=true;if(parts[0]==='SUSPEND'){DB.drivers[c].suspended=true;DB.drivers[c].status='OFFLINE';}if(parts[0]==='UNSUSPEND')DB.drivers[c].suspended=false;save();await send(`✅ ${parts[0]} ${DB.drivers[c].name}`);await sock.sendMessage(DB.drivers[c].jid||(c+'@s.whatsapp.net'),{text:parts[0]==='APPROVE'?'🎉 APPROVED! Type ONLINE':parts[0]});continue;}
 if(lower==='payout'){let s=`💰 PAYOUTS ${PAYOUT_DAY}\n`;for(const[p,d]of Object.entries(DB.drivers))if(d.wallet>0)s+=`${d.name} ${p} R${d.wallet}\n`;await send(s);continue;}
 }
-
 if(lower==='driver'){clients[phone]={step:'driver_name'};await send('🚗 Welcome Driver!\nFull name?');continue;}
 if(clients[phone]?.step==='driver_name'){driver.name=text;clients[phone].step='driver_car';save();await send(`✅ ${text}\nWhat CAR?`);continue;}
 if(clients[phone]?.step==='driver_car'){driver.car=text;clients[phone].step='driver_plate';save();await send(`✅ ${text}\nPLATE?`);continue;}
@@ -84,7 +80,6 @@ if(lower==='earnings'||lower==='wallet'){await send(`💰 Trips ${driver.trips}\
 if(upper.startsWith('ACCEPT ')){const trip=DB.trips[upper.split(' ')[1]];if(!trip||trip.status!=='WAITING'){await send('Trip not waiting.');continue;}trip.status='ACCEPTED';trip.driver=phone;save();await send(`✅ ACCEPTED #${trip.id}\nGo ${trip.from}\nSTART ${trip.code}`);await sock.sendMessage(trip.riderJid,{text:`🚕 Driver Found!\n${driver.name} ${driver.car} ${driver.plate}\nTrips done ${driver.trips}\nCheck plate before getting in\nCode ${trip.code}`});continue;}
 if(upper.startsWith('START ')){const trip=Object.values(DB.trips).find(t=>t.code===upper.slice(6).trim()&&t.driver===phone&&t.status==='ACCEPTED');if(!trip){await send('❌ Wrong code.');continue;}trip.status='ON_TRIP';save();await send('🚕 STARTED. DONE on arrival');continue;}
 if(upper==='DONE'){const trip=Object.values(DB.trips).find(t=>t.driver===phone&&t.status==='ON_TRIP');if(!trip){await send('No active trip.');continue;}trip.status='COMPLETED';const o=Math.round(trip.price*COMMISSION);driver.wallet+=trip.price-o;driver.trips++;DB.ledger.ownerTotal+=o;save();await send(`✅ DONE Fare R${trip.price}\nYou 80% R${trip.price-o}\nWallet R${driver.wallet}`);const ru=getUser(trip.rider);ru.ratingPending=true;ru.points=(ru.points||0)+10;save();await sock.sendMessage(trip.riderJid,{text:`✅ DONE R${trip.price}\nPayshap ${PAYSHAP} or Cash\nRate 1-5 | TIP 20 | SHARE`});continue;}
-
 if(lower.startsWith('cancel')){for(const id in DB.trips)if(DB.trips[id].rider===phone&&DB.trips[id].status==='WAITING')DB.trips[id].status='CANCELLED';delete clients[phone];save();await send('✅ Cancelled');continue;}
 if(user.ratingPending&&['1','2','3','4','5'].includes(text)){user.ratingPending=false;save();await send(`⭐ Thanks ${text}/5`);continue;}
 if(loc||liveLoc){const lat=(loc||liveLoc).degreesLatitude,lon=(loc||liveLoc).degreesLongitude;if(clients[phone]?.step==='pickup'){clients[phone].pickup='Live Location';clients[phone].pickupGPS={lat,lon};clients[phone].step='dropoff';await send('✅ Got location 📍\nWhere to?');continue;}if(clients[phone]?.step==='dropoff'){clients[phone].dropoff='Location Pin';clients[phone].dropoffGPS={lat,lon};clients[phone].step='passengers';await send('1 Solo\n2 Group\n3 Parcel');continue;}clients[phone]={step:'dropoff',pickup:'Live Location',pickupGPS:{lat,lon}};await send('Got location 📍\nWhere to?');continue;}
@@ -124,6 +119,6 @@ continue;}
 await send('Reply YES or CANCEL');continue;}
 if(lower==='help'||lower==='menu'){await send(`🚕 MONTHELE\nHi book | PRICE | REPEAT\nSolo Group Parcel VIP SPLIT ZOOM\nSHARE REPORT LOST POINTS REF\nSUPPORT SOS`);continue;}
 if(!clients[phone]){await send('🚕 Monthele Rides\nType Hi to book\nHELP menu');continue;}
-}catch(e){console.log('Msg error:',e.message);}}}
+}catch(e){console.log('Msg error:',e.message);}}});
 }catch(e){console.error(e);isStarting=false;setTimeout(startBot,5000);}}
 startBot();
