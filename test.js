@@ -1,0 +1,10 @@
+const assert=require('assert');const {rideFares,parcelFare,roadKm,norm}=require('./index.js');
+const P={base:20,per_km:6.25,min_private:50,shared_div:3,min_shared:35,grant_mult:0.875,min_grant:30,empty_mult:0.75,min_empty:25,group_mult:1.22,vip_mult:1.55,night_pct:0.2,night_start:21,night_end:5,parcel_base:30,parcel_free_km:5,parcel_per_km:3.6,parcel_medium_add:20,parcel_min:30,round_to:5,road_factor:1.3};
+const f=rideFares(P,16,12);
+assert.strictEqual(f.private,120);assert.strictEqual(f.shared,40);assert.strictEqual(f.grant,35);assert.strictEqual(f.empty,30);
+assert.strictEqual(rideFares(P,5,12).private,51);assert.strictEqual(rideFares(P,10,12).private,83);assert.strictEqual(rideFares(P,20,12).private,145);assert.strictEqual(rideFares(P,30,12).private,208);
+assert.strictEqual(rideFares(P,16,22).private,144);assert.strictEqual(rideFares(P,16,22).shared,48);
+assert.strictEqual(parcelFare(P,16,'SMALL'),70);assert.strictEqual(parcelFare(P,2,'SMALL'),30);
+assert.ok(roadKm(P,{lat:0,lon:0},{lat:0,lon:0.1},null)>14);
+assert.strictEqual(norm('  Jane-Furse  Plaza!'),'jane furse plaza');
+console.log('all fare tests pass');
